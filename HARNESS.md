@@ -10,7 +10,7 @@ Harness không chỉ là bộ chấm thi (chạy test), mà là một hệ thố
 
 | Thành phần | File / Module đảm nhiệm | Vai trò trong quá trình tự nghiên cứu |
 | :--- | :--- | :--- |
-| **1. Đề tài nghiên cứu** | [`RESEARCH_BACKLOG.md`](file:///home/fox/tuzygent/RESEARCH_BACKLOG.md) & [`IMPROVEMENT_PLAN.md`](file:///home/fox/tuzygent/IMPROVEMENT_PLAN.md) | Chứa danh mục đề tài kiến trúc, ranh giới sandbox, chống panic, tối ưu Task Store. Khi hết, tự động sinh tiếp! |
+| **1. Đề tài nghiên cứu** | [`RESEARCH_BACKLOG.md`](RESEARCH_BACKLOG.md), [`docs/backlog/ARCHIVE.md`](docs/backlog/ARCHIVE.md), [`docs/backlog/DEFERRED.md`](docs/backlog/DEFERRED.md) | Backlog đang mở nằm ở RESEARCH_BACKLOG.md. Đề tài đã xong nằm ở ARCHIVE. P2 còn chặn nằm ở DEFERRED. Harness chỉ lấy khối `PENDING_RESEARCH`. |
 | **2. Tự sinh đề tài động** | [`harness/topic_generator.py`](file:///home/fox/tuzygent/harness/topic_generator.py) | **Zero-hardcoding**: Quét động AST mã nguồn (`.unwrap()`, `panic!()`), phân vị P90 LOC, và lỗi tái diễn từ runtime. |
 | **3. Trí nhớ bài học** | [`storage/harness_memory/harness_lessons.json`](file:///home/fox/tuzygent/storage/harness_memory/harness_lessons.json) | Nhớ các lần giải thất bại trước đó để Agent không lặp lại sai lầm. |
 | **4. Bộ não nghiên cứu** | [`harness/researcher.py`](file:///home/fox/tuzygent/harness/researcher.py) & `agent-ctl run` | Trích xuất đề tài, nạp bài học quá khứ, gọi AI Engine (`antigravity`/`claude`/`codex`) để lập giả thuyết và sửa code. |
@@ -74,7 +74,7 @@ Hệ thống tự động phân tích tĩnh cây mã nguồn Rust để tìm cá
 ```
 
 #### Quy trình tự hành trong chế độ Continuous:
-1. **Lấy đề tài P0 tiếp theo** từ [`RESEARCH_BACKLOG.md`](file:///home/fox/tuzygent/RESEARCH_BACKLOG.md).
+1. **Lấy đề tài pending ưu tiên P0** từ [`RESEARCH_BACKLOG.md`](RESEARCH_BACKLOG.md). Khối có `COMPLETED` hoặc `BLOCKED` bị bỏ qua.
 2. **Khởi chạy Agent** tự phân tích, viết test TDD và refactor code.
 3. **Gatekeeper đo lường**: Chạy toàn bộ 1,172+ tests và clippy.
 4. **Tự động thẩm định & Cập nhật**:
