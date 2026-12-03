@@ -1,5 +1,3 @@
-use std::convert::Infallible;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use axum::extract::State;
@@ -54,7 +52,8 @@ pub async fn chat_completions_handler(
 
     if payload.stream {
         use futures::sink::SinkExt;
-        let (mut tx, rx) = futures::channel::mpsc::channel::<Result<Event, Infallible>>(128);
+        let (gate, rx) = super::stream_gate::BoundedSseGate::pair(128);
+        let mut tx = gate.clone_sender();
 
         let initial_chunk = serde_json::json!({
             "id": &completion_id,
@@ -67,11 +66,9 @@ pub async fn chat_completions_handler(
                 "finish_reason": null
             }]
         });
-        let _ = tx.try_send(Ok(Event::default().data(initial_chunk.to_string())));
+        let _ = gate.try_data(initial_chunk.to_string());
 
-        let tx_mutex = Arc::new(std::sync::Mutex::new(tx.clone()));
-        let overflow = Arc::new(AtomicBool::new(false));
-        let callback_overflow = overflow.clone();
+        let callback_gate = gate.clone();
         let cid = completion_id.clone();
         let mname = model_name.clone();
 
@@ -87,16 +84,7 @@ pub async fn chat_completions_handler(
                     "finish_reason": null
                 }]
             });
-            if let Ok(mut tx_guard) = tx_mutex.lock() {
-                if tx_guard
-                    .try_send(Ok(Event::default().data(chunk_data.to_string())))
-                    .is_err()
-                {
-                    callback_overflow.store(true, Ordering::SeqCst);
-                }
-            } else {
-                callback_overflow.store(true, Ordering::SeqCst);
-            }
+            let _ = callback_gate.try_data(chunk_data.to_string());
         });
 
         let mut input = EngineInput::new(prompt, &state.workspace);
@@ -116,7 +104,7 @@ pub async fn chat_completions_handler(
                         result = &mut run => break Some(result),
                         _ = tokio::time::sleep(std::time::Duration::from_millis(25)) => {
                             if tx.is_closed() { break None; }
-                            if overflow.load(Ordering::SeqCst) {
+                            if gate.is_overflowed() {
                                 break Some(Err(agent_engine::EngineError::ProcessFailed("Stream buffer exhausted; output is incomplete".into())));
                             }
                         }
@@ -126,7 +114,7 @@ pub async fn chat_completions_handler(
             let Some(outcome) = outcome else {
                 return;
             };
-            let outcome = if overflow.load(Ordering::SeqCst) {
+            let outcome = if gate.is_overflowed() {
                 Err(agent_engine::EngineError::ProcessFailed(
                     "Stream buffer exhausted; output is incomplete".into(),
                 ))

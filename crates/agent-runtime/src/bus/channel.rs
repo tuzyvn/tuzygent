@@ -1,4 +1,5 @@
 use crate::bus::fault::BusError;
+use crate::bus::journal::{EventJournal, DEFAULT_EVENT_JOURNAL_CAPACITY};
 use crate::bus::subscriber::ResilientSubscriber;
 use agent_domain::InterAgentEvent;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -12,6 +13,10 @@ pub struct InterAgentBus {
     capacity: Arc<AtomicUsize>,
     max_payload_bytes: Arc<AtomicUsize>,
     overload_watermark: Arc<AtomicUsize>,
+    /// Retained even when no broadcast receiver is attached, so a client can
+    /// reconnect with the last sequence it saw. Reconstitute replaces the
+    /// broadcast channel only; this journal keeps its cursor.
+    journal: Arc<EventJournal>,
 }
 
 impl InterAgentBus {
@@ -24,7 +29,14 @@ impl InterAgentBus {
             capacity: Arc::new(AtomicUsize::new(cap)),
             max_payload_bytes: Arc::new(AtomicUsize::new(0)),
             overload_watermark: Arc::new(AtomicUsize::new(0)),
+            journal: EventJournal::new(DEFAULT_EVENT_JOURNAL_CAPACITY),
         }
+    }
+
+    /// Journal of events accepted by [`Self::publish`], including publishes that
+    /// had no live receiver.
+    pub fn event_journal(&self) -> Arc<EventJournal> {
+        Arc::clone(&self.journal)
     }
 
     pub fn capacity(&self) -> usize {
@@ -89,6 +101,8 @@ impl InterAgentBus {
                     watermark
                 ));
             }
+
+            self.journal.record(event.clone());
 
             if sender.receiver_count() == 0 {
                 return Ok(0);
@@ -160,6 +174,7 @@ impl InterAgentBus {
                     }
                 }
 
+                self.journal.record(event.clone());
                 if sender.receiver_count() > 0 {
                     let _ = sender.send(event);
                 }

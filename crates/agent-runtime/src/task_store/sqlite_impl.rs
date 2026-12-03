@@ -204,6 +204,31 @@ impl TaskStore for SqliteTaskStore {
     async fn save_task(&self, task: &Task) -> Result<()> {
         crud::save_task(&self.conn, task)
     }
+    async fn save_task_with_event(
+        &self,
+        task: &Task,
+        event_type: &str,
+        payload: serde_json::Value,
+    ) -> Result<crate::task_store::TaskEventRecord> {
+        events::save_task_with_event(&self.conn, task, event_type, &payload)
+    }
+    async fn append_task_event(
+        &self,
+        task_id: &str,
+        event_type: &str,
+        payload: serde_json::Value,
+    ) -> Result<crate::task_store::TaskEventRecord> {
+        let conn = schema::acquire_conn(&self.conn);
+        events::append_event(&conn, task_id, event_type, &payload)
+    }
+    async fn task_events_after(
+        &self,
+        after_sequence: i64,
+        task_id: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<crate::task_store::TaskEventRecord>> {
+        events::task_events_after(&self.conn, after_sequence, task_id, limit)
+    }
     async fn get_task(&self, id: &TaskId) -> Result<Option<Task>> {
         crud::get_task(&self.conn, id)
     }

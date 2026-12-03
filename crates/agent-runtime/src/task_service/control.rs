@@ -10,6 +10,13 @@ impl TaskService {
 
         if self.store.cancel_task(id).await? {
             info!("🛑 [TaskService] Task {} canceled", id);
+            self.publish_lifecycle(
+                crate::task_store::events::EVENT_TASK_CANCELED,
+                serde_json::json!({
+                    "task_id": id.0,
+                    "schema_version": crate::task_store::events::TASK_EVENT_SCHEMA_VERSION,
+                }),
+            );
             return Ok(true);
         }
 

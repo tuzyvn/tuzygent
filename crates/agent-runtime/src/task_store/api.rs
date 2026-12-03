@@ -1,3 +1,4 @@
+use super::events::TaskEventRecord;
 use super::IdempotentSubmission;
 use agent_domain::{SubTask, Task, TaskId, TaskResult, TaskScheduleRecord};
 use anyhow::{anyhow, Result};
@@ -48,6 +49,38 @@ pub trait TaskStore: Send + Sync {
         ))
     }
     async fn save_task(&self, task: &Task) -> Result<()>;
+    /// Persist `task` and a lifecycle event in one transaction.
+    ///
+    /// The default writes the task, then the event. [`crate::task_store::SqliteTaskStore`]
+    /// overrides this so both commits succeed or neither does.
+    async fn save_task_with_event(
+        &self,
+        task: &Task,
+        event_type: &str,
+        payload: serde_json::Value,
+    ) -> Result<TaskEventRecord> {
+        self.save_task(task).await?;
+        self.append_task_event(&task.id.0, event_type, payload)
+            .await
+    }
+    async fn append_task_event(
+        &self,
+        _task_id: &str,
+        _event_type: &str,
+        _payload: serde_json::Value,
+    ) -> Result<TaskEventRecord> {
+        Err(anyhow!(
+            "Durable task events are not supported by this task store"
+        ))
+    }
+    async fn task_events_after(
+        &self,
+        _after_sequence: i64,
+        _task_id: Option<&str>,
+        _limit: usize,
+    ) -> Result<Vec<TaskEventRecord>> {
+        Ok(Vec::new())
+    }
     async fn get_task(&self, id: &TaskId) -> Result<Option<Task>>;
     async fn get_task_and_result(&self, id: &TaskId) -> Result<Option<(Task, Option<TaskResult>)>> {
         match self.get_task(id).await? {

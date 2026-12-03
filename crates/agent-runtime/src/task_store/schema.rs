@@ -201,11 +201,21 @@ pub fn init_sqlite_schema_with_options(
              raw_json TEXT NOT NULL
          );
 
+         CREATE TABLE IF NOT EXISTS task_events (
+             sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+             task_id TEXT NOT NULL,
+             event_type TEXT NOT NULL,
+             schema_version INTEGER NOT NULL,
+             payload TEXT NOT NULL,
+             created_at TEXT NOT NULL
+         );
+
          CREATE INDEX IF NOT EXISTS idx_tasks_created_at ON tasks(created_at DESC);
          CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status);
          CREATE INDEX IF NOT EXISTS idx_task_idempotency_key ON task_idempotency(key);
          CREATE INDEX IF NOT EXISTS idx_task_reviews_task_id ON task_reviews(task_id);
-         CREATE INDEX IF NOT EXISTS idx_task_schedules_next_run ON task_schedules(enabled, next_run_at ASC);",
+         CREATE INDEX IF NOT EXISTS idx_task_schedules_next_run ON task_schedules(enabled, next_run_at ASC);
+         CREATE INDEX IF NOT EXISTS idx_task_events_task_seq ON task_events(task_id, sequence);",
     )
     .map_err(|e| anyhow!("Failed to initialize tasks schema: {}", e))?;
 

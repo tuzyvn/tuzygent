@@ -133,8 +133,8 @@ Broadcast có chủ đích bỏ sự kiện cũ khi receiver chậm; tăng dung 
 |---|---|---|---|
 | 1 | Sửa schema memory, đường dẫn/context riêng task; gateway áp dụng sandbox, engine registry và account isolation | Các test hồi quy của mục 1–2 pass | **Đang triển khai:** đã tách schema, khóa ghi lessons và dùng execution service ở các đường gọi chính; cần xác minh toàn bộ cô lập context và credential. |
 | 2 | Verifier, TaskResult, giới hạn policy và output | Không báo Completed khi thiếu bằng chứng; CLI/API trả kết quả có cấu trúc | **Đang triển khai:** có verifier và TaskResult; cần kiểm tra đầy đủ giới hạn output và đường gọi. |
-| 3 | TaskStore, submit 202, queue giới hạn, checkpoint, approval/resume/cancel | Qua test restart, idempotency và cancel; không chạy trùng bước đã xác nhận | **Đang triển khai:** có SQLite store và task service; chưa chứng minh restart, idempotency và resume an toàn. |
-| 4 | Replay sự kiện, SSE backpressure, ContextBuilder, benchmark/CI mở rộng | Client chậm vẫn theo dõi đúng; có số liệu chất lượng trước/sau | **Chưa hoàn tất:** cần event replay, kiểm thử stream chậm và benchmark trước/sau. |
+| 3 | TaskStore, submit 202, queue giới hạn, checkpoint, approval/resume/cancel | Qua test restart, idempotency và cancel; không chạy trùng bước đã xác nhận | **Đã chứng minh (2026-12-03):** mở lại SQLite sau checkpoint giữa chừng, resume bỏ qua bước `Completed`, submit trùng idempotency key không tạo task/sự kiện mới, dispatch trùng chỉ claim một lần. |
+| 4 | Replay sự kiện, SSE backpressure, ContextBuilder, benchmark/CI mở rộng | Client chậm vẫn theo dõi đúng; có số liệu chất lượng trước/sau | **Replay và backpressure đã làm.** Chưa có benchmark chất lượng trước/sau. |
 
 ## Kết quả nghiệm thu thực tế (04/11/2026)
 
@@ -154,3 +154,17 @@ Triển khai test và CI cơ bản ngay từ đợt 1. Mỗi đợt có thể ch
 `AUDIT_REPORT.md` là đầu vào tham khảo, cần đối chiếu mã hiện tại. DAG đã validate graph trước khi duyệt; `unwrap/expect` sau validation không tự chứng minh lỗi với dữ liệu đầu vào. `std::sync::Mutex` cho đoạn xử lý ngắn, không giữ qua await cũng không mặc nhiên là deadlock. Ưu tiên các lỗi chức năng và mất dữ liệu có đường đi rõ ràng nêu trên.
 
 Chưa thực hiện benchmark tải, fault injection hay kiểm tra provider thật trong lượt đánh giá này. Các tiêu chí nghiệm thu ở trên là công việc cần làm khi triển khai, không phải kết quả đã đo.
+
+## Cập nhật 2026-12-03 — restart, idempotency, replay, backpressure
+
+Đối chiếu lại mã: đợt 3 đã có `SqliteTaskStore`, `submit_task_idempotent`, `recover_after_restart` và `resume_task_from_checkpoint`. Phần còn thiếu là bằng chứng mở lại file SQLite sau khi tiến trình chết giữa chừng, và toàn bộ đường phát lại sự kiện cho client reconnect. Đã bổ sung:
+
+- **Restart / resume.** Task đang `Executing` khi daemon dừng được `recover_after_restart` chuyển sang `WaitingApproval` (không tự chạy lại side effect chưa rõ). `resume_task_from_checkpoint` giữ bước `Completed` và chỉ chạy bước dở. Test mở store mới trên cùng file `tasks.db`.
+- **Idempotency.** Cùng `Idempotency-Key` và cùng nội dung trả task cũ, không ghi thêm `task.submitted`. Nội dung khác trả `Conflict`. Hai `dispatch` đồng thời chỉ `claim` và chạy engine một lần.
+- **Replay.** `InterAgentBus` giữ `EventJournal` có sequence, kể cả khi không có subscriber. `GET /api/v1/events` đọc header `Last-Event-ID` (hoặc `last_event_id`) và trả các sự kiện còn trong ring. WebSocket `?last_event_id=` nhận khung `{"sequence","event"}`. Bỏ query thì WebSocket vẫn gửi JSON sự kiện như trước.
+- **Backpressure.** Journal và từng subscriber có sức chứa cố định. `record` không chờ consumer. Subscriber chậm nhận `SubscriberMessage::Lagged` / SSE `event: stream.lagged` thay vì làm bộ đệm tăng vô hạn. Chat completion SSE dùng `BoundedSseGate` (128 frame); đầy thì báo `Stream buffer exhausted` và dừng generation, không chặn runtime.
+- **Nhật ký bền.** Bảng `task_events` ghi chuyển trạng thái trong cùng transaction với submit, claim, cancel, finish, resume, recover. Giữ tối đa 10_000 dòng. `GET /api/v1/task-events?after=` đọc log này sau restart. Sequence của bảng này **không** dùng chung với sequence của journal trên bus.
+
+Không đổi field metadata trong `Cargo.toml`. API cũ giữ nguyên; thêm endpoint và query ở trên.
+
+**Còn lại:** benchmark chất lượng trước/sau (P2), và không hứa exactly-once cho bước side effect đã chạy một phần nhưng chưa được checkpoint `Completed` — bước đó vẫn cần resume tường minh. Token chat không được phát lại; chỉ có tín hiệu buffer đầy.

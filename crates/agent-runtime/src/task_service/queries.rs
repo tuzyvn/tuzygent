@@ -31,6 +31,17 @@ impl TaskService {
         self.store.list_tasks(limit, offset).await
     }
 
+    pub async fn task_events_after(
+        &self,
+        after_sequence: i64,
+        task_id: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<crate::task_store::TaskEventRecord>> {
+        self.store
+            .task_events_after(after_sequence, task_id, limit)
+            .await
+    }
+
     /// Provide a status count summary across common task states
     pub async fn status_summary(&self) -> Result<HashMap<String, usize>> {
         let mut summary = HashMap::new();

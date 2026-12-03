@@ -34,6 +34,7 @@ impl TaskService {
         let sandbox_config = self.sandbox_config.clone();
         let poison_threshold = self.poison_threshold;
         let auto_approve = self.auto_approve;
+        let bus = self.bus.clone();
 
         let cancel_flag = Arc::new(AtomicBool::new(false));
         {
@@ -90,6 +91,7 @@ impl TaskService {
             let worker_workspace = workspace.clone();
             let worker_guardrail = guardrail.clone();
             let worker_sandbox = sandbox_config.clone();
+            let worker_bus = bus.clone();
 
             let worker_handle = tokio::spawn(async move {
                 Self::execute_task_worker(
@@ -102,6 +104,7 @@ impl TaskService {
                     worker_sandbox,
                     poison_threshold,
                     auto_approve,
+                    worker_bus,
                 )
                 .await;
             });

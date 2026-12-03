@@ -65,7 +65,15 @@ impl TaskService {
             ) {
                 task.status = agent_domain::TaskStatus::Queued;
                 task.updated_at = chrono::Utc::now();
-                self.store.save_task(&task).await?;
+                let payload = crate::task_store::events::lifecycle_payload(&task);
+                self.store
+                    .save_task_with_event(
+                        &task,
+                        crate::task_store::events::EVENT_TASK_RETRIED,
+                        payload.clone(),
+                    )
+                    .await?;
+                self.publish_lifecycle(crate::task_store::events::EVENT_TASK_RETRIED, payload);
                 self.dispatch(task.id.clone(), engine);
                 return Ok(true);
             }

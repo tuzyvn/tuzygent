@@ -1,5 +1,6 @@
 use super::dead_letter::evaluate_failure_and_quarantine;
 use super::TaskService;
+use crate::bus::InterAgentBus;
 use crate::ooda::AutonomousOodaLoop;
 use crate::sandbox::SandboxConfig;
 use crate::task_store::TaskStore;
@@ -40,6 +41,7 @@ impl TaskService {
         sandbox_config: Option<SandboxConfig>,
         poison_threshold: usize,
         auto_approve: bool,
+        bus: Option<InterAgentBus>,
     ) {
         let task_id = task.id.clone();
         let resolved_workspace = TaskService::resolve_workspace(&workspace, &task_id.0);
@@ -103,6 +105,10 @@ impl TaskService {
 
         if auto_approve {
             ooda = ooda.with_auto_approve(true);
+        }
+
+        if let Some(bus) = bus {
+            ooda = ooda.with_bus(bus);
         }
 
         if let Some(cfg) = sandbox_config {

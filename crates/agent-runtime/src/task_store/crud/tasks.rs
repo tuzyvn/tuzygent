@@ -26,8 +26,7 @@ pub fn get_task_and_result(
     )))
 }
 
-pub fn save_task(conn: &Mutex<Connection>, task: &Task) -> Result<()> {
-    let conn = acquire_conn(conn);
+pub fn upsert_task(conn: &Connection, task: &Task) -> Result<()> {
     let raw_json = serde_json::to_string(task)?;
     let status_json = serde_json::to_string(&task.status)?;
     let priority_json = serde_json::to_string(&task.priority)?;
@@ -62,6 +61,11 @@ pub fn save_task(conn: &Mutex<Connection>, task: &Task) -> Result<()> {
     }
 
     Ok(())
+}
+
+pub fn save_task(conn: &Mutex<Connection>, task: &Task) -> Result<()> {
+    let conn = acquire_conn(conn);
+    upsert_task(&conn, task)
 }
 
 pub fn get_task(conn: &Mutex<Connection>, id: &TaskId) -> Result<Option<Task>> {

@@ -49,6 +49,7 @@ pub fn build_app(state: AppState, auth: AuthState) -> Router {
             axum::http::header::AUTHORIZATION,
             axum::http::header::CONTENT_TYPE,
             axum::http::HeaderName::from_static("idempotency-key"),
+            axum::http::HeaderName::from_static("last-event-id"),
         ]);
 
     let gateway = Router::new()
@@ -90,6 +91,8 @@ pub fn build_app(state: AppState, auth: AuthState) -> Router {
         .route("/api/v1/tasks/{id}/cancel", post(cancel_task_handler))
         .route("/api/v1/tasks/{id}/approve", post(approve_task_handler))
         .route("/api/v1/tasks/{id}/review", post(review_task_handler))
+        .route("/api/v1/events", get(events_sse_handler))
+        .route("/api/v1/task-events", get(list_task_events_handler))
         .route("/api/v1/ws", get(ws_handler))
         .merge(gateway)
         .route_layer(middleware::from_fn_with_state(auth, require_auth));
