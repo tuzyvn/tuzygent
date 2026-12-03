@@ -7,7 +7,7 @@ use std::sync::Arc;
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt::init();
-    println!("🦀 [Model C Example] Khởi chạy nhúng trực tiếp AgentCore SDK trong process...");
+    println!("🦀 [Model C Example] Khởi chạy nhúng trực tiếp Tuzygent SDK trong process...");
 
     // 1. Khởi tạo Bus và Supervisor trực tiếp trong bộ nhớ RAM
     let bus = InterAgentBus::new(50);
@@ -42,6 +42,6 @@ async fn main() -> anyhow::Result<()> {
         println!("   • {} - Trạng thái: {:?}", id.name, state);
     }
 
-    println!("\n🎉 Thành công: AgentCore đã được nhúng và vận hành hoàn toàn trong cùng 1 process (Mô hình C)!");
+    println!("\n🎉 Thành công: Tuzygent đã được nhúng và vận hành hoàn toàn trong cùng 1 process (Mô hình C)!");
     Ok(())
 }

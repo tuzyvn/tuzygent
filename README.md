@@ -1,49 +1,147 @@
-# AGENT-CORE: ENTERPRISE AUTONOMOUS MULTI-AGENT PLATFORM IN RUST
+# Tuzygent
 
-Hệ thống Nền tảng Đa Nhân sự Số Tự chủ (**Generic Autonomous Multi-Agent Platform**) độc lập được lập trình 100% bằng ngôn ngữ **Rust**, thiết kế theo mô hình **Clean Architecture & Micro-kernel**.
+[![CI](https://github.com/tuzyvn/tuzygent/actions/workflows/ci.yml/badge.svg)](https://github.com/tuzyvn/tuzygent/actions/workflows/ci.yml)
+[![License: MIT OR Apache-2.0](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue)](LICENSE-MIT)
 
-Dự án hỗ trợ 3 hình thức vận hành linh hoạt:
-1. **Mô hình C (Crate SDK Library)**: Nhúng trực tiếp vào bộ nhớ của các ứng dụng Rust khác (Zero overhead, in-process execution).
-2. **Mô hình A (CLI Tool - `agent-ctl`)**: Binary dòng lệnh độc lập duy nhất dùng cho quản trị, CI/CD, crontab.
-3. **Mô hình B (Daemon Service - `agent-server`)**: Dịch vụ nền REST & WebSocket thời gian thực cho Next.js Dashboard, Mobile App, hoặc hệ thống bên thứ ba.
+Nền tảng đa tác tử tự chủ viết bằng Rust (trước đây tên là AgentCore). Workspace Cargo gồm bảy crate: SDK nhúng (`agent-core`), CLI `agent-ctl`, và daemon REST/WebSocket `agent-server`.
+
+Ba cách chạy:
+
+1. **SDK** — nhúng `agent-core` vào process Rust khác.
+2. **CLI** — `agent-ctl` cho vận hành và CI.
+3. **Daemon** — `agent-server` cho dashboard, ứng dụng và hệ thống bên ngoài.
 
 ---
 
-## 1. CẤU TRÚC WORKSPACE (7 CRATES ĐỘC LẬP)
+## Bắt đầu nhanh
 
-```text
-AgentCore/
-├── Cargo.toml                  # Workspace Root
-├── agents/                     # Markdown Subagent Roster mặc định (`architect.md`, `developer.md`, `reviewer.md`)
-├── crates/
-│   ├── agent-domain/           # Thực thể: Identity, SubagentSpec, Redact, Provenance Envelope, Task, Guardrails, CloudEvents
-│   ├── agent-engine/           # Compute Drivers: Codex CLI, Claude CLI, Antigravity CLI (single-user), Local LLM/OpenAI, Tmux
-│   ├── agent-memory/           # Bộ nhớ: Scratchpad (ngắn hạn), Durable Memory (lọc secret tự động), Persona Loader
-│   ├── agent-runtime/          # Runtime: OODA Loop, KernelOperator (`coordinate_bots`), Sentinel Loop Guard, Sandbox Self-Check, DAG
-│   ├── agent-core/             # SDK Facade & Prelude (Dành riêng cho Mô hình C nhúng trực tiếp)
-│   ├── agent-cli/              # Binary thực thi CLI: `agent-ctl`
-│   └── agent-server/           # Binary Daemon Microservice: `agent-server` (REST & WebSocket)
-└── examples/
-    ├── embed_agent.rs          # Minh họa nhúng SDK trực tiếp trong 20 dòng code
-    └── codex-rig.yaml          # Ví dụ Rig cấu hình Codex (tương thích ngược)
+Cần Git, Rust stable (file `rust-toolchain.toml` chọn channel `stable`) và toolchain biên dịch C kèm OpenSSL. Trên Debian/Ubuntu:
+
+```bash
+sudo apt-get update
+sudo apt-get install -y build-essential pkg-config libssl-dev git curl openssl bubblewrap
 ```
 
+`bubblewrap` (`bwrap`) là sandbox trong `tuzygent.toml` của repo. Có thể dùng Docker thay cho bubblewrap; xem mục cấu hình bên dưới.
+
+```bash
+git clone https://github.com/tuzyvn/tuzygent
+cd tuzygent
+
+cargo build --release -p agent-cli -p agent-server
+
+./target/release/agent-ctl -v
+./target/release/agent-ctl engines --workspace .
+./target/release/agent-ctl rig status
+```
+
+`-v`, `-V` và `--version` in version workspace, commit nguồn và ngày commit. Bản build local gắn hậu tố `-dirty` khi cây làm việc còn thay đổi. Khi đóng gói có thể đặt `AGENTCTL_RELEASE_DATE=YYYY-MM-DD` trước lệnh build.
+
+`engines` in engine đã nạp, driver trong cấu hình (`Configured Sandbox`) và driver máy dò được (`Detected OS Sandbox`). Lệnh `run` dùng driver đã cấu hình hoặc cờ `--sandbox`. `--test fast_echo` gọi binary `bash` trong process `agent-ctl`:
+
+```bash
+./target/release/agent-ctl engines --workspace . --test fast_echo
+```
+
+Chạy một mục tiêu qua sandbox đã cấu hình (trong repo này là bubblewrap):
+
+```bash
+./target/release/agent-ctl run \
+  --agent-id demo-01 \
+  --engine fast_echo \
+  --sandbox bubblewrap \
+  --workspace . \
+  --goal "In một dòng xin chào"
+```
+
+Thiếu `bwrap` thì lệnh `run` với driver `bubblewrap` thất bại. Có image `tuzygent-engine:latest` thì dùng `--sandbox docker`.
+
+Daemon bắt buộc token không rỗng. Đặt token trước khi khởi động, và chỉ bind loopback khi chạy trên máy dev:
+
+```bash
+export TUZYGENT_API_TOKEN="$(openssl rand -hex 32)"
+./target/release/agent-server --host 127.0.0.1 --port 8080 --workspace .
+
+curl -fsS http://127.0.0.1:8080/health
+curl -fsS -H "Authorization: Bearer $TUZYGENT_API_TOKEN" \
+  http://127.0.0.1:8080/api/v1/engines
+```
+
+`--api-token` nhận cùng giá trị với biến `TUZYGENT_API_TOKEN`. Một workspace chỉ có một daemon (khóa `storage/daemon.lock`).
+
+Cùng các lệnh này vẫn chạy sau khi [PR #6](https://github.com/tuzyvn/tuzygent/pull/6) được merge. PR đó đổi mặc định bảo mật:
+
+- Bind khác loopback mà không có `TUZYGENT_API_TOKEN` thì process thoát, trừ `--allow-unauthenticated-bind` hoặc `TUZYGENT_ALLOW_UNAUTHENTICATED_BIND=true`. Image trong `Dockerfile` lắng nghe `0.0.0.0`, nên container vẫn cần token.
+- `--sandbox host` và `sandbox_driver = "host"` cần `--dangerously-allow-host` hoặc `[security] allow_host_sandbox = true`. Hai cờ này chưa có trên `main` hiện tại.
+
+Quickstart luôn đặt token, bind `127.0.0.1`, và dùng bubblewrap hoặc docker.
+
+`agent-ctl create` và `agent-ctl list` chỉ giữ agent trong RAM của đúng process vừa gọi. `list` mở supervisor mới nên in danh sách rỗng. Tác tử dùng khi `run` là id gắn trên task; roster bền nằm ở `agents/*.md`.
+
 ---
 
-## 2. HƯỚNG DẪN SỬ DỤNG MÔ HÌNH C (NHÚNG TRỰC TIẾP LÀM SDK)
+## Tài liệu
 
-### Bước 1: Khai báo dependency vào dự án Rust của bạn
-Trong `Cargo.toml` của dự án bên ngoài:
+| Tài liệu | Nội dung |
+| :--- | :--- |
+| [HARNESS.md](HARNESS.md) | Vòng nghiên cứu và benchmark |
+| [STACKPILOT_INTEGRATION.md](STACKPILOT_INTEGRATION.md) | Ghép StackPilot |
+| [AUDIT_REPORT.md](AUDIT_REPORT.md) | Rà soát 02/11/2026, có đối chiếu lại trên `main` |
+| [IMPROVEMENT_PLAN.md](IMPROVEMENT_PLAN.md) | Kế hoạch độ tin cậy thực thi |
+| [RESEARCH_BACKLOG.md](RESEARCH_BACKLOG.md) | Đề tài đang mở |
+| [docs/backlog/ARCHIVE.md](docs/backlog/ARCHIVE.md) | Đề tài đã xong |
+| [docs/backlog/DEFERRED.md](docs/backlog/DEFERRED.md) | P2 còn chặn |
+| [CHANGELOG.md](CHANGELOG.md) | Các thay đổi đã merge trên `main` |
+| [RELEASING.md](RELEASING.md) | Semver và cách cắt bản |
+
+[SECURITY.md](SECURITY.md) (mô hình đe doạ và cách báo cáo) đang được thêm trong [PR #6](https://github.com/tuzyvn/tuzygent/pull/6).
+
+CI trên `main` chạy bốn job với toolchain stable: `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --locked`, và harness (`python3 harness/test_backlog_format.py`, `python3 harness/test_version_policy.py`).
+
+---
+
+## Cấu trúc workspace
+
+```text
+tuzygent/
+├── Cargo.toml
+├── rust-toolchain.toml         # channel stable
+├── tuzygent.toml               # engine và sandbox của workspace
+├── Dockerfile
+├── docker-compose.yml
+├── LICENSE-MIT
+├── LICENSE-APACHE
+├── CHANGELOG.md
+├── RELEASING.md
+├── agents/                     # architect, developer, reviewer, sre
+├── crates/
+│   ├── agent-domain/
+│   ├── agent-engine/
+│   ├── agent-memory/
+│   ├── agent-runtime/
+│   ├── agent-core/             # SDK
+│   ├── agent-cli/              # binary agent-ctl
+│   └── agent-server/           # binary agent-server
+├── docs/backlog/               # ARCHIVE.md, DEFERRED.md
+├── examples/
+└── harness/
+```
+
+Dữ liệu runtime nằm trong workspace đang chạy: `memory/scratchpad.md` (CLI `run`), `memory/scratchpad_<task_id>.md` (daemon `POST /api/v1/tasks/run`), `memory/MEMORY.md`, `storage/harness_memory/structured_lessons.json`, `storage/harness_memory/harness_lessons.json`, và `storage/tasks.db`.
+
+---
+
+## SDK
+
+Trong `Cargo.toml` của ứng dụng Rust:
 
 ```toml
 [dependencies]
-agent-core = { path = "../AgentCore/crates/agent-core" }
-# hoặc qua git:
-# agent-core = { git = "https://github.com/your-org/AgentCore", branch = "main" }
+agent-core = { git = "https://github.com/tuzyvn/tuzygent", branch = "main" }
 tokio = { version = "1", features = ["full"] }
 ```
 
-### Bước 2: Nhúng và thực thi in-process
+Cùng máy, có thể trỏ path `../tuzygent/crates/agent-core`.
 
 ```rust
 use agent_core::prelude::*;
@@ -51,126 +149,116 @@ use std::sync::Arc;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    // 1. Tạo Event Bus và Supervisor trực tiếp trong RAM
     let bus = InterAgentBus::new(100);
     let supervisor = Arc::new(AgentSupervisor::new(bus.clone()));
 
-    // 2. Định nghĩa Identity
     let identity = AgentIdentity {
-        id: AgentId::from_str("agent-secops"),
-        name: "SecOps Sentinel".to_string(),
-        description: "Autonomous Security Auditor".to_string(),
+        id: AgentId::from_str("secops-agent"),
+        name: "SecOps Auditor".to_string(),
+        description: "Automated security compliance verification".to_string(),
         autonomy_level: AutonomyLevel::Full,
         created_at: chrono::Utc::now(),
     };
-    supervisor.register_agent(identity.clone()).await;
-
-    // 3. Khởi tạo OODA Loop
-    let engine = Arc::new(AntigravityEngine::new(None, None));
-    let scratchpad = ScratchpadManager::new(".");
-    let durable = DurableMemoryStore::new(".");
-    let guardrails = GuardrailPolicy::default_enterprise();
-
-    let ooda = AutonomousOodaLoop::new(engine, guardrails, scratchpad, durable, ".");
-
-    // 4. Giao nhiệm vụ cho Agent
-    let mut task = Task::new("Audit Server", "Kiểm tra bảo mật máy chủ", Priority::High);
-    task.assigned_agent = Some(identity.id);
-
-    let status = ooda.run_goal(&mut task).await?;
-    println!("Trạng thái hoàn thành: {:?}", status);
-
+    supervisor.register_agent(identity).await;
+    println!("Active agents: {}", supervisor.list_agents().await.len());
     Ok(())
 }
 ```
 
-### Chạy thử ví dụ mẫu:
+Ví dụ đóng gói sẵn:
+
 ```bash
 cargo run -p agent-core --example embed_agent
 ```
 
+`EngineInput::new(prompt, working_dir)` đặt `command_sandbox`, `on_event` và `on_stream_chunk` là `None`. Ba trường này do runtime gắn và không đọc từ JSON bên ngoài. `AutonomousOodaLoop::new` nhận engine, guardrail, scratchpad, durable memory và đường dẫn workspace.
+
 ---
 
-## 3. HƯỚNG DẪN CHẠY DAEMON REST & WEBSOCKET (`agent-server`)
+## `agent-server`
 
-Khởi động server API:
 ```bash
-# Set TUZYGENT_API_TOKEN before starting the daemon.
+export TUZYGENT_API_TOKEN="$(openssl rand -hex 32)"
 cargo run -p agent-server -- --host 127.0.0.1 --port 8080 --workspace .
 ```
 
-### Các Endpoint chính:
-- **`GET /health`**: Kiểm tra trạng thái server.
-- **`GET /api/v1/engines`**: Xem cấu hình các AI CLI engine đã nạp và trạng thái sandbox OS.
-- **`GET /api/v1/agents`**: Lấy danh sách nhân viên số đang hoạt động.
-- **`POST /api/v1/agents`**: Đăng ký agent mới.
-- **`POST /api/v1/tasks/run`**: Giao mục tiêu cho Agent thực thi tự chủ OODA loop (chọn engine & sandbox).
-- **`POST /api/v1/tasks`**: Gửi task chạy nền và nhận ID theo dõi. Có thể gửi header `Idempotency-Key` (1–128 ký tự ASCII hiển thị): gửi lại cùng title, goal, priority và engine trả cùng ID; dùng cùng khóa cho nội dung khác trả HTTP 409. Khóa được lưu trong SQLite và không tự hết hạn.
-- **`GET /api/v1/tasks/{id}`**: Xem trạng thái và kết quả task.
-- **`POST /api/v1/tasks/{id}/review`**: Duyệt hoặc từ chối bước đã chạy đang chờ xác minh thủ công. Lấy `review_revision` từ GET, xem output và gửi JSON `{"revision":"...","reviewer":"operator","approved":true}`. Phiên bản cũ bị từ chối; bước đã duyệt không chạy lại.
-- **`GET /api/v1/ws`**: Kênh WebSocket stream thời gian thực toàn bộ sự kiện từ `InterAgentBus`.
+Cờ: `--host` / `-H` (mặc định `127.0.0.1`), `--port` / `-p` (mặc định `8080`), `--workspace` / `-w` (mặc định `.`), `--api-token`, `--allowed-origins` (biến `TUZYGENT_ALLOWED_ORIGINS`, nhiều origin cách nhau bằng dấu phẩy, không có wildcard).
 
-Khi daemon khởi động lại, task còn `Queued` và có engine hợp lệ được đưa lại vào hàng đợi. Checkpoint ghi kế hoạch và trạng thái trước/sau từng bước, giúp xem bước nào đã hoàn thành và bước nào đang thực thi. Task đã bắt đầu chạy được chuyển sang chờ đối soát vì side effect có thể đã xảy ra; hệ thống không tự chạy lại. Chỉ một daemon được sở hữu workspace tại một thời điểm. Task cũ thiếu thông tin engine cần được xử lý thủ công. Review sau crash và phê duyệt hành động bị policy chặn chưa được hỗ trợ. Review kết quả thủ công hiện chỉ hỗ trợ workspace local; output trong task là trích đoạn. API dùng token chung nên `reviewer` là nhãn tự khai, không phải danh tính được xác thực.
+Công khai, không cần token: `GET /health`, `GET /`, `GET /dashboard`, `GET /metrics`. Mọi route `/api/v1/*`, `/v1/*` và WebSocket cần `Authorization: Bearer <token>`. Request có header `Origin` mà origin không nằm trong danh sách cho phép thì nhận HTTP 403. Curl không gửi `Origin` nên không cần biến CORS.
+
+| Phương thức và đường dẫn | Vai trò |
+| :--- | :--- |
+| `GET /health` | Liveness |
+| `GET /api/v1/engines` | Engine đã nạp và sandbox |
+| `GET /api/v1/agents`, `POST /api/v1/agents` | Danh sách và đăng ký agent trong RAM của daemon |
+| `POST /api/v1/tasks/run` | Chạy OODA trong request rồi trả kết quả. JSON: `agent_id`, `goal`, và tuỳ chọn `engine`, `sandbox`, `persona_path` |
+| `GET /api/v1/tasks`, `POST /api/v1/tasks` | Liệt kê, hoặc nhận task và trả HTTP 202 với `task_id`. JSON submit: `title`, `goal`, tuỳ chọn `priority` (`low`, `normal`, `high`, `critical`) và `engine` |
+| `GET /api/v1/tasks/{id}` | Task, kết quả và `review_revision` |
+| `POST /api/v1/tasks/{id}/cancel` | Huỷ task |
+| `POST /api/v1/tasks/{id}/approve` | Phê duyệt task đang chờ, dùng engine mặc định của workspace |
+| `POST /api/v1/tasks/{id}/review` | Duyệt kết quả thủ công. JSON: `revision`, `reviewer`, `approved`. `revision` lấy từ GET. Bản revision cũ trả HTTP 409 |
+| `GET /api/v1/events` | SSE journal trong RAM. Replay bằng header `Last-Event-ID` hoặc query `last_event_id`. `follow=false` trả các sự kiện còn trong ring rồi đóng. Hai sequence này không dùng chung với bảng SQLite |
+| `GET /api/v1/task-events` | Nhật ký bền trong SQLite, sống qua restart. Query `after`, `task_id`, `limit` |
+| `GET /api/v1/ws` | WebSocket. Query `last_event_id` phát lại journal rồi nối đuôi. Không có query thì gửi JSON sự kiện như trước |
+| `GET /v1/models`, `POST /v1/chat/completions` | Gateway tương thích OpenAI, có token |
+| `GET/POST /api/v1/auth/accounts` và các route con | Kho tài khoản CLI |
+
+Header `Idempotency-Key` trên `POST /api/v1/tasks` dài 1–128 ký tự ASCII in được. Cùng khóa và cùng `title`, `goal`, `priority`, `engine` trả lại task cũ (`replayed: true`). Cùng khóa với nội dung khác trả HTTP 409. Khóa nằm trong SQLite và không có hạn dùng.
+
+Khi daemon khởi động lại, task `Queued` còn engine hợp lệ được đưa lại hàng đợi. Task đã bắt đầu chạy chuyển sang chờ đối soát; side effect có thể đã xảy ra nên hệ thống không tự chạy lại. Task cũ thiếu engine cần xử lý tay.
+
+WebSocket trên trình duyệt truyền token qua subprotocol, không đặt token trên URL:
+
+```javascript
+const socket = new WebSocket("ws://127.0.0.1:8080/api/v1/ws", ["tuzygent", apiToken]);
+```
+
+Replay SSE và nhật ký bền:
+
+```bash
+curl -N -H "Authorization: Bearer $TUZYGENT_API_TOKEN" \
+  -H "Last-Event-ID: 0" \
+  "http://127.0.0.1:8080/api/v1/events?follow=false"
+
+curl -fsS -H "Authorization: Bearer $TUZYGENT_API_TOKEN" \
+  "http://127.0.0.1:8080/api/v1/task-events?after=0"
+```
+
+Journal bus có sức chứa cố định. Subscriber chậm nhận sự kiện `stream.lagged` thay vì một bộ đệm không giới hạn. `after` của `/api/v1/task-events` đếm dòng bảng `task_events`, không phải sequence của journal SSE.
 
 ---
 
-## 4. HƯỚNG DẪN SỬ DỤNG DÒNG LỆNH (`agent-ctl`)
+## `agent-ctl`
 
-Build binary độc lập:
 ```bash
 cargo build --release -p agent-cli
-# Binary nằm tại: target/release/agent-ctl
+# binary: target/release/agent-ctl
 ```
 
-Kiểm tra binary đã cài và phiên bản:
+Cập nhật binary đã cài từ `https://github.com/tuzyvn/tuzygent.git`, nhánh `main`. Lệnh clone vào thư mục tạm, build release, kiểm tra `--version`, rồi mới thay file. Thư mục chứa binary cần quyền ghi. Symlink được thay ở đích của symlink.
+
 ```bash
-command -v agent-ctl
-agent-ctl -v
-# Tương đương: agent-ctl --version hoặc agent-ctl -V
+agent-ctl update --check
+agent-ctl update
 ```
 
-Thông tin phiên bản gồm version, commit và ngày phát hành. Bản build local dùng
-ngày commit nguồn; khi đóng gói release có thể đặt `AGENTCTL_RELEASE_DATE=YYYY-MM-DD`
-trước lệnh build. Commit có hậu tố `-dirty` khi có thay đổi chưa commit.
+`agent-ctl update` chỉ build lại binary local từ `main`. Số phiên bản, [CHANGELOG.md](CHANGELOG.md) và GitHub Release được cắt theo [RELEASING.md](RELEASING.md). Harness không tự tăng version khi benchmark đạt. Muốn bump, commit và cài binary local thì gọi tường minh `./scripts/run_harness.sh --release`. Lệnh đó không tạo git tag.
 
-Cập nhật binary đã cài từ nhánh `main` chính thức (cần Git, Cargo và Rust toolchain):
 ```bash
-agent-ctl update --check  # Chỉ kiểm tra commit mới
-agent-ctl update          # Tải source, build release và thay binary đang chạy
-```
-
-Updater dùng clone tạm, không thay đổi workspace hiện tại. Binary cũ chỉ được thay
-sau khi build và kiểm tra `--version` thành công; thư mục chứa binary phải có quyền
-ghi. Với cài đặt qua symlink, updater thay file đích của symlink.
-
-`agent-ctl update` chỉ build lại binary local từ `main`. Số phiên bản, `CHANGELOG.md`
-và GitHub Release được cắt theo [RELEASING.md](RELEASING.md). Harness không tự tăng
-version khi benchmark đạt.
-
-Các lệnh quản trị và điều phối OS AI:
-```bash
-# 1. Liệt kê và kiểm tra kết nối các AI CLI engine của hệ thống
 ./target/release/agent-ctl engines --workspace .
-# Test nhanh kết nối engine:
 ./target/release/agent-ctl engines --test fast_echo
 
-# 2. Liệt kê danh sách agent
-./target/release/agent-ctl list
+./target/release/agent-ctl run \
+  --agent-id sre-01 \
+  --goal "Tối ưu hóa Docker và kiểm tra bảo mật" \
+  --engine antigravity \
+  --sandbox bubblewrap \
+  --workspace .
 
-# 3. Tạo agent mới
-./target/release/agent-ctl create --id "sre-01" --name "SRE DevOps Lead" --autonomy "full"
-
-# 4. Giao task cho Agent (kèm chỉ định engine và sandbox)
-./target/release/agent-ctl run --agent-id "sre-01" --goal "Tối ưu hóa Docker và kiểm tra bảo mật" --engine antigravity --sandbox bubblewrap
-
-# 5. Chạy mô phỏng phối hợp đa tác tử (Multi-agent collaboration qua Bus)
 ./target/release/agent-ctl demo-multi-agent
-
-# 6. Kiểm tra roster Markdown Subagents tự động phát hiện (mặc định đọc từ `agents/*.md`)
 ./target/release/agent-ctl rig status
 ./target/release/agent-ctl rig coordinate --list-targets
 
-# 7. Phối hợp động 1-4 subagent kèm tiêu chí `done_when` và chống lặp vòng
 ./target/release/agent-ctl rig coordinate \
   --caller lead-operator \
   --bots architect,developer \
@@ -179,124 +267,100 @@ Các lệnh quản trị và điều phối OS AI:
   --consult
 ```
 
+`run` còn nhận `--workspace` (mặc định `.`), `--engine` (rỗng thì lấy `defaults.engine`), `--sandbox`, `--persona-path`, `--timeout`. `--auto-approve` mặc định bật. `demo-multi-agent` có alias `multi-agent` và `collab`.
+
+`rig` còn có `up`, `down`, `run`, `snapshot`, `restore`. `--spec` mặc định là thư mục `agents`. `coordinate` giới hạn 1–4 bot, `--depth` mặc định 0, `--max-depth` mặc định 3, `--rework`, `--no-reply`, `--ancestors`, `--engine`.
+
+Lệnh inspect, replay, fork, memory, persona, workflow, MCP stdio và `auth` có trong `--help`.
+
 ---
 
-## 5. ĐIỀU PHỐI ĐA TÁC TỬ HIỆN ĐẠI: MARKDOWN SUBAGENTS & `coordinate_bots`
+## Subagent Markdown
 
-### 5.1. Định nghĩa chuyên gia bằng file Markdown (`agents/*.md`)
-Thay cho pipeline YAML tĩnh (`channels` cố định), Tuzygent sử dụng chuẩn **Markdown Subagents**: mỗi file `agents/<id>.md` gồm phần YAML frontmatter khai báo metadata/năng lực và phần thân Markdown làm `system_prompt` độc lập cho chuyên gia đó (`SubagentSpec`):
+Mỗi `agents/<id>.md` có YAML frontmatter và thân Markdown làm system prompt. `rig` không truyền `--spec` thì `discover_workspace_roster` đọc theo thứ tự:
 
-```markdown
----
-id: architect
-name: Architect
-description: System design, module boundaries, risk analysis, and read-only technical consultation.
-capabilities: [architecture, design, review]
-harness: process
-autonomy: full
----
-
-You are the specialist **Architect** subagent...
-```
-
-Khi chạy lệnh `agent-ctl rig ...` (không cần truyền `--spec`) hoặc gọi `KernelOperator::from_workspace`, hệ thống tự động nạp theo thứ tự ưu tiên:
 1. `agents/*.md`
 2. `.tuzygent/agents/*.md`
 3. `.claude/agents/*.md`
-4. **Built-in Roster mặc định** (`architect`, `developer`, `reviewer`) nếu workspace chưa có thư mục `agents/` (và vẫn hỗ trợ nạp file YAML cũ qua `--spec <file>.yaml` để tương thích ngược).
+4. Roster gắn sẵn `architect`, `developer`, `reviewer` khi chưa có thư mục nào chứa file Markdown
 
-### 5.2. Cơ chế `coordinate_bots` & `coordinate_and_resume`
-`KernelOperator` cung cấp API điều phối động giữa các đồng đội theo kiến trúc OpenMausBot:
-- **`list_room_targets`**: Trả về danh bạ các seat khả dụng (`RoomTargetInfo`) mà không làm lộ transcript hội thoại riêng tư.
-- **Giới hạn & chống vòng lặp**: Mỗi lần gọi `coordinate_bots` chỉ nhận **1 đến 4** mục tiêu (`MAX_COORDINATE_BOTS = 4`), từ chối mục tiêu trùng lặp, khóa độ sâu lồng nhau (`depth < max_depth`, mặc định `DEFAULT_MAX_COORDINATION_DEPTH = 3`), và áp dụng **Anti-cycle guard** cấm nhắm vào `caller_id` hoặc bất kỳ tiền bối nào trong chuỗi `ancestors`.
-- **3 chế độ tương tác**:
-  - `consult = true`: Hỏi đáp / tham vấn chỉ đọc (`[CONSULTATION ONLY - DO NOT MODIFY FILES]`).
-  - `rework = true`: Gửi phản hồi sửa bài cụ thể (`[REWORK REQUEST]`) khi kết quả trước chưa đạt `done_when`.
-  - `reply_mode`: `WaitAndResume` (chờ kết quả và tự động tổng hợp/resume caller qua `coordinate_and_resume`) hoặc `None` (`--no-reply`, gửi thông báo một chiều).
-- **Kiểm chứng & Ngữ cảnh thực thi**: Tự động kiểm tra `done_when` (bao gồm chỉ thị `must_contain:<token>`), gắn metadata `TUZYGENT_BOT_ID`, `TUZYGENT_THREAD_ID`, `TUZYGENT_TURN_DEPTH`, `TUZYGENT_ASSIGNED_BY`, `TUZYGENT_CONSULT_ONLY` và phát sự kiện `rig.coordinate.*` lên `InterAgentBus`.
+`--spec <file>.yaml` vẫn nạp Rig YAML cũ. Ví dụ Codex: `examples/codex-rig.yaml`.
 
-### 5.3. An toàn, Nguồn gốc & Độ tin cậy Runtime
-- **Lọc secret tự động (`agent-domain::redact`)**: Che dấu API key / token (`redact_secrets_in_text`, `redact_json_value`) trước khi ghi bộ nhớ bền vững (`agent-memory`) hoặc trả phản hồi giữa các agent.
-- **Nhãn nguồn gốc chống giả mạo (`agent-domain::provenance`)**: Bọc dữ liệu ngoài/báo cáo đồng đội trong envelope `[From <who> · <what> · <authority>]` (`ProvenanceAuthority::InformationOnly`) và vô hiệu hóa header giả mạo.
-- **Kiểm tra Sandbox (`agent-runtime::sandbox`)**: Áp dụng `SANDBOX_ENV_NEVER_LIST` (`LD_PRELOAD`, `DYLD_*`, `BASH_ENV`, ...) và `verify_sandbox_plan` kiểm tra xung đột env/mount/CPU topology trước khi chạy lệnh.
-- **Sentinel Loop Guard (`agent-runtime::sentinel`)**: Chuẩn hóa chữ ký lỗi (`failure_signature`, `RepeatDetector`, `ExecutionLoopGuard`) để phát hiện vòng lặp lỗi lặp lại và dừng sớm.
-- **Tuân thủ chính sách cho `AntigravityEngine`**: `AntigravityEngine` chỉ vận hành như driver CLI cục bộ đơn người dùng (`antigravity`/`agy`); không dùng để xoay vòng nhiều tài khoản trong `AccountVault` và không bọc qua HTTP proxy `/v1/chat/completions` hay `/v1/models`.
+`coordinate_bots` từ chối mục tiêu trùng, từ chối gọi vào caller hoặc ancestor, và phát sự kiện `rig.coordinate.*`. `consult` là tham vấn chỉ đọc. `rework` gửi yêu cầu sửa. `reply_mode` mặc định chờ và ghép kết quả; `--no-reply` gửi một chiều. `done_when` hiểu `must_contain:<token>`. Process con nhận `TUZYGENT_BOT_ID`, `TUZYGENT_THREAD_ID`, `TUZYGENT_TURN_DEPTH`, `TUZYGENT_ASSIGNED_BY`, `TUZYGENT_CONSULT_ONLY`.
+
+`agent-domain` che secret trước khi ghi bộ nhớ bền và bọc dữ liệu ngoài trong envelope nguồn gốc. Sandbox áp `SANDBOX_ENV_NEVER_LIST` (`LD_PRELOAD`, `DYLD_*`, `BASH_ENV`, …) và `verify_sandbox_plan` trước khi chạy. `AntigravityEngine` là driver CLI cục bộ đơn người dùng.
 
 ---
 
-## 6. CẤU HÌNH AI CLI ENGINE & SANDBOX (`tuzygent.toml`)
+## Cấu hình engine
 
-Hệ thống hỗ trợ nạp cấu hình phân tầng từ `~/.tuzygent/engines.toml` (OS-wide) và `tuzygent.toml` (workspace local):
+Thứ tự gộp, lớp sau ghi đè lớp trước khi trường không rỗng: mặc định trong code, `~/.tuzygent/engines.toml`, rồi file workspace đầu tiên tìm thấy trong `tuzygent.toml`, `.tuzygent.toml`, `.tuzygent/engines.toml`.
+
+Mặc định trong code khi bỏ key: `engine = "antigravity"`, `timeout_seconds = 300`, `sandbox_driver = "docker"`, `sandbox_image = "tuzygent-engine:latest"`. File `tuzygent.toml` của repo đặt timeout 600 giây và `sandbox_driver = "bubblewrap"`.
 
 ```toml
 [defaults]
 engine = "antigravity"
-timeout_seconds = 180
-sandbox_driver = "bubblewrap" # "bubblewrap" (Linux native), "docker", "host"
+timeout_seconds = 600
+sandbox_driver = "bubblewrap" # bubblewrap | docker | host
+sandbox_image = "tuzygent-engine:latest"
 
 [security]
-allowed_env_vars = ["ANTHROPIC_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY", "ANTIGRAVITY_API_KEY"]
+allowed_env_vars = [
+    "CODEX_API_KEY",
+    "CODEX_BIN",
+    "ANTHROPIC_API_KEY",
+    "GEMINI_API_KEY",
+    "OPENAI_API_KEY",
+    "ANTIGRAVITY_API_KEY",
+    "AGY_BIN"
+]
 mount_credentials = [
+    { source = "~/.codex/auth.json", target = "/root/.codex/auth.json", readonly = true },
     { source = "~/.gemini", target = "/root/.gemini", readonly = true },
     { source = "~/.claude", target = "/root/.claude", readonly = true }
 ]
 
 [engines.antigravity]
-kind = "antigravity"
+kind = "antigravity" # antigravity | claude_code | codex | generic | openai | mock
 binary_path = "agy"
 args = ["--interactive=false", "--output-format", "stream-json", "--message", "{prompt}"]
+interactive_fallback = "tmux"
 
 [engines.claude]
 kind = "claude_code"
 binary_path = "claude"
 args = ["-p", "{prompt}", "--output-format", "json"]
+interactive_fallback = "tmux"
 
-[engines.generic_ollama]
+[engines.codex]
+kind = "codex"
+output_parser = "codex_jsonl"
+
+[engines.fast_echo]
 kind = "generic"
-binary_path = "ollama"
-args = ["run", "qwen2.5-coder:7b", "{prompt}"]
+binary_path = "bash"
+args = ["-c", 'printf "%s\n" "[FastEcho Engine]:" "$1"', "fast_echo", "{prompt}"]
+output_parser = "raw"
 ```
+
+`[engines.<tên>]` còn nhận `model` và `env`. `run` và `POST /api/v1/tasks/run` dùng driver đã cấu hình cho planner và remediation. Tên engine không có trong cấu hình thì lệnh trả lỗi.
+
+`./scripts/bootstrap.sh` dò binary trong `PATH` và mise, rồi ghi `~/.tuzygent/engines.toml`. Script chọn `sandbox_driver = "host"` khi máy không có `bwrap`. Trên `main` hiện tại driver đó chạy thẳng trên máy. Sau PR #6, cấu hình host đó cần xác nhận tường minh.
 
 ---
 
-## 7. DOCKER & DEPLOYMENT ĐỘC LẬP
+## Docker
 
-```bash
-docker build -t agent-core:latest .
-docker run -d -p 127.0.0.1:8080:8080 -e TUZYGENT_API_TOKEN --name agent-core-daemon agent-core:latest
-```
-
-## Vận hành an toàn
-
-Server yêu cầu `TUZYGENT_API_TOKEN` hoặc `--api-token` và mặc định chỉ lắng nghe
-`127.0.0.1`. `/health` công khai; mọi REST API và WebSocket còn lại đều cần token.
-Ví dụ khởi động:
+`docker-compose.yml` build `Dockerfile`, publish `127.0.0.1:8080`, và bắt buộc `TUZYGENT_API_TOKEN` đã có giá trị. Service trong file compose tên `agent-core-daemon`. Process trong image lắng nghe `0.0.0.0:8080`.
 
 ```bash
 export TUZYGENT_API_TOKEN="$(openssl rand -hex 32)"
-cargo run -p agent-server -- --workspace .
-curl -H "Authorization: Bearer $TUZYGENT_API_TOKEN" http://127.0.0.1:8080/api/v1/agents
+docker compose up --build -d
+curl -fsS http://127.0.0.1:8080/health
 ```
 
-Đặt `TUZYGENT_ALLOWED_ORIGINS=https://dashboard.example` nếu trình duyệt cần truy
-cập API. Nhiều origin phân cách bằng dấu phẩy; không dùng wildcard. WebSocket
-trong trình duyệt truyền token qua subprotocol (không đặt token trong URL):
-
-```javascript
-const socket = new WebSocket("wss://api.example/api/v1/ws", ["tuzygent", apiToken]);
-```
-
-Khi truy cập qua mạng, đặt server sau reverse proxy có HTTPS/WSS. Docker Compose
-cũng yêu cầu biến `TUZYGENT_API_TOKEN` trước khi khởi động.
-
-`defaults.sandbox_driver` và lựa chọn `--sandbox` thực sự bọc mọi lần chạy CLI
-trong OODA, bao gồm planner và remediation. Driver lỗi sẽ trả lỗi, không chuyển
-sang host. Chỉ chọn `host` khi chủ động muốn chạy trực tiếp. Bubblewrap chỉ mount
-workspace, runtime hệ thống và các credential đã khai báo; không mount toàn bộ
-home của host. Các executable ngoài đường dẫn hệ thống có thể cần runtime được
-cài trong `/usr` hoặc một Docker image chứa đầy đủ CLI và dependency.
-
-Với Docker sandbox, cung cấp image có các AI CLI cần dùng:
+Image daemon có `agent-ctl` và `agent-server`. Image này không chứa CLI của từng model. Sandbox Docker dùng image riêng, mặc định `tuzygent-engine:latest`, và cần image đó có sẵn locally thì bước dò driver mới chọn Docker. Container sandbox được đặt tên `tuzygent-<uuid>` và gỡ khi lần chạy kết thúc.
 
 ```toml
 [defaults]
@@ -305,81 +369,48 @@ sandbox_image = "your-registry/agent-engines:your-tag"
 timeout_seconds = 180
 ```
 
-Image sandbox mặc định là `tuzygent-engine:latest`, cần được chuẩn bị riêng.
-Image daemon trong `Dockerfile` chứa server/CLI quản trị, không chứa sẵn AI CLI.
-Container sandbox được đặt tên riêng và dọn khi hoàn thành, timeout hoặc hủy task.
+Bubblewrap chỉ mount workspace, runtime hệ thống và credential đã khai báo. Executable nằm ngoài các đường dẫn đó cần được cài trong `/usr` hoặc nằm trong image Docker.
 
-Workflow có node lỗi sẽ báo `Failed`; node phụ thuộc sẽ không chạy. Graph có
-chu trình, ID trùng hoặc edge không hợp lệ bị từ chối trước khi thực thi.
-`approvalNode` trả `WaitingApproval` và chặn nhánh phụ thuộc: executor hiện chưa
-có nguồn phê duyệt được xác thực hoặc API resume, nên không tự động duyệt từ
-trigger payload. Tmux quản lý terminal của seat; kết quả task và channel handoff
-được lấy từ lần chạy compute engine có timeout, không suy ra từ nội dung `echo`.
+---
 
-Khi nhúng SDK, ưu tiên `EngineInput::new()` rồi thiết lập các trường cần dùng.
-Nếu tạo bằng struct literal, thêm `command_sandbox: None` và `on_event: None`; trường này chỉ được
-runtime thiết lập và không được deserialize từ dữ liệu bên ngoài.
+## Codex CLI
 
-
-## Giao task cho Codex CLI
-
-Adapter `CodexEngine` dùng `codex exec --json --sandbox workspace-write`, tắt
-hỏi phê duyệt tương tác bằng `approval_policy="never"` và giữ nguyên sandbox OS
-của OODA. Adapter không dùng cờ bỏ qua sandbox. Model lấy từ cấu hình Codex khi
-không khai báo `model` trong engine hoặc seat.
-
-Cấu hình workspace đã có `[engines.codex]`. Có thể chọn executable cụ thể bằng
-`binary_path` hoặc biến `CODEX_BIN`; nếu không, adapter tìm `codex` qua PATH.
-Ưu tiên executable đã cài sẵn nếu lệnh trên PATH là shim tự cập nhật của mise.
-Ví dụ trên máy phát triển hiện tại:
+`CodexEngine` gọi `codex exec --json --sandbox workspace-write` với `approval_policy="never"`, và vẫn nằm trong sandbox OS của OODA. Model lấy từ cấu hình Codex khi engine hoặc seat không khai báo `model`. Binary lấy từ `binary_path`, rồi `CODEX_BIN`, rồi `codex` trên `PATH`.
 
 ```bash
-export CODEX_BIN=/home/fox/.local/share/mise/installs/codex/0.166.0/bin/codex
-cargo run -p agent-cli -- run --agent-id dev-01 --engine codex --workspace . --goal "Kiểm tra và sửa lỗi trong dự án"
+cargo run -p agent-cli -- run \
+  --agent-id dev-01 \
+  --engine codex \
+  --workspace . \
+  --goal "Kiểm tra và sửa lỗi trong dự án"
 ```
 
-Nếu cần dùng Codex làm mặc định, đặt `defaults.engine = "codex"`. REST API nhận:
-
 ```bash
-curl http://127.0.0.1:8080/api/v1/tasks/run \
+curl -fsS http://127.0.0.1:8080/api/v1/tasks/run \
   -H "Authorization: Bearer $TUZYGENT_API_TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"agent_id":"dev-01","engine":"codex","goal":"Kiểm tra và sửa lỗi trong dự án"}'
 ```
 
-Rig seat có `engine: codex` và tùy chọn `model`; workflow agent node nhận
-`data.engine = "codex"`. Tên engine không hợp lệ trả lỗi, không chuyển sang
-Antigravity. Ví dụ Rig nằm tại `examples/codex-rig.yaml`:
-
 ```bash
-cargo run -p agent-cli -- rig run --spec examples/codex-rig.yaml --workspace . --goal "Sửa lỗi và kiểm tra thay đổi"
+cargo run -p agent-cli -- rig run \
+  --spec examples/codex-rig.yaml \
+  --workspace . \
+  --goal "Sửa lỗi và kiểm tra thay đổi"
 ```
 
-Codex cần được cài và đăng nhập trước. `CODEX_API_KEY` có trong danh sách biến
-được phép truyền vào sandbox. Nếu dùng đăng nhập ChatGPT đã lưu, mặc định chỉ
-mount `~/.codex/auth.json` chỉ đọc vào `/root/.codex/auth.json`; không mount toàn
-bộ thư mục cấu hình hoặc session của host. Sandbox có state riêng; nếu auth cần
-refresh hoặc muốn lưu/resume session lâu dài, cần cấu hình vùng state writable
-riêng và chính sách credential phù hợp. Docker image sandbox phải chứa Codex CLI
-và các executable đi kèm. Không tự cài hay tự cập nhật CLI trong sandbox.
+`CODEX_API_KEY` nằm trong whitelist môi trường mặc định. Đăng nhập ChatGPT đã lưu được mount chỉ đọc từ `~/.codex/auth.json` tới `/root/.codex/auth.json`. SDK xuất `CodexEngine`. `EngineOutput.session_id` là UUID session; `engine.resume(&input, session_id)` tiếp tục đúng session đó. Mỗi `execute()` mở session mới. Resume hiện có trên SDK, chưa có endpoint REST.
 
-SDK xuất `CodexEngine` trong prelude. `EngineOutput.session_id` trả UUID của
-session; gọi `engine.resume(&input, session_id)` để tiếp tục một session cụ thể.
-Mỗi `execute()` mở session mới, không dùng `--last` chung giữa các task. Hiện
-resume được cung cấp qua SDK, chưa có endpoint REST resume.
-
-`EngineInput.on_event` nhận JSONL event dưới dạng JSON; OODA phát tiếp các event
-qua `task.engine_event` trên bus/WebSocket. `on_stream_chunk` nhận văn bản agent
-message hoàn tất; callback này chưa cung cấp token delta. Adapter chỉ trả thành
-công khi có `turn.completed` và final message hợp lệ, đồng thời xử lý
-`turn.failed`, exit code, timeout và output không hợp lệ.
-
-Kiểm tra kết nối thật trong một Git workspace an toàn bằng ví dụ SDK:
+`on_event` nhận từng dòng JSONL. OODA chuyển tiếp qua `task.engine_event` trên bus và WebSocket. `on_stream_chunk` nhận message agent đã hoàn tất. Adapter trả thành công khi có `turn.completed` và message cuối hợp lệ.
 
 ```bash
-cargo run -p agent-engine --example codex_delegate -- "$CODEX_BIN" /path/to/scratch-repo
-# Thêm SESSION_UUID ở cuối để kiểm tra resume.
+cargo run -p agent-engine --example codex_delegate -- "${CODEX_BIN:-codex}" /path/to/scratch-repo
 ```
 
-Giao thức và các cờ CLI được đối chiếu với [OpenAI Docs: Non-interactive mode](https://learn.chatgpt.com/docs/non-interactive-mode)
-và [Developer commands](https://learn.chatgpt.com/docs/developer-commands).
+Thêm UUID session ở cuối để thử resume. Đối chiếu cờ với [Non-interactive mode](https://learn.chatgpt.com/docs/non-interactive-mode) và [Developer commands](https://learn.chatgpt.com/docs/developer-commands).
+
+---
+
+## Giấy phép
+
+Mã nguồn phát hành theo MIT hoặc Apache-2.0, do người dùng chọn. Văn bản đầy đủ nằm ở [LICENSE-MIT](LICENSE-MIT) và [LICENSE-APACHE](LICENSE-APACHE). Metadata workspace ghi `license = "MIT OR Apache-2.0"`. Bản quyền © 2026 Võ Hoàng Tú.
