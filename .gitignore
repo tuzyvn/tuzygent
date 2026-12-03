@@ -8,3 +8,29 @@
 .worktrees/
 
 __pycache__/
+*.py[cod]
+
+# rustc's default name when compiling stdin or an unnamed input.
+/rust_out
+
+# SQLite databases and sidecars. Runtime stores (tasks.db, memory.sqlite3,
+# durable.db) and quarantine copies are created on demand.
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.db.corrupted.*
+*.db.malformed.*
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3
+*.sqlite3-journal
+*.sqlite3-wal
+*.sqlite3-shm
+
+# Harness and script output. Scenarios under harness/scenarios/ stay tracked.
+harness/reports/
+*.tmp
+*.tmp.*
