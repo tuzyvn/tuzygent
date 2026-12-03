@@ -1,4 +1,6 @@
-# Phương án cải tiến AgentCore
+# Phương án cải tiến Tuzygent
+
+Tên cũ của dự án là AgentCore. Đường dẫn và số dòng trong các mục “bằng chứng” là snapshot ngày 04/11/2026; nhiều file đã được tách module sau đó.
 
 Ngày đánh giá: 04/11/2026. Phạm vi: mã nguồn hiện tại của cả 7 crate, bao gồm các thay đổi chưa commit ở account, gateway và memory. Đây là đề xuất triển khai; chưa thay đổi logic ứng dụng.
 
@@ -16,7 +18,7 @@ Kiểm chứng: `cargo test --workspace --locked --offline` chạy thành công 
 
 - OODA gắn `command_sandbox` trước khi chạy engine: `crates/agent-runtime/src/ooda_loop.rs:67`.
 - Gateway tạo `EngineInput` rồi gọi `AccountRotatedEngine.execute()` trực tiếp ở `crates/agent-server/src/gateway.rs:145` và `:184`; endpoint verify account cũng gọi engine trực tiếp. Các đường này chưa gắn sandbox theo cấu hình của OODA.
-- `crates/agent-engine/src/process.rs:72` chạy trực tiếp binary khi không có `command_sandbox`. Sandbox riêng bên trong một CLI, nếu có, không thay thế việc thực thi chính sách AgentCore thống nhất.
+- `crates/agent-engine/src/process.rs:72` chạy trực tiếp binary khi không có `command_sandbox`. Sandbox riêng bên trong một CLI, nếu có, vẫn cần đi qua chính sách thực thi chung của Tuzygent.
 - Gateway biến model không nhận diện thành `Generic(name)`; `crates/agent-engine/src/accounts.rs:486` dùng tên đó làm executable. Endpoint đã có xác thực, nhưng tên model vẫn mở rộng phạm vi thực thi vượt danh sách engine cấu hình.
 - Khi không có account khả dụng, `accounts.rs:469` tiếp tục chạy với env rỗng, có thể dùng credential mặc định của tiến trình. Nhánh Claude chưa truyền env account vào adapter.
 - `gateway.rs:242` trả toàn bộ `AccountProfile`, bao gồm `extra_env`, có thể chứa secret. `accounts.rs:148` chưa từ chối ID `..`, ID rỗng hoặc engine chứa thành phần đường dẫn.
@@ -122,7 +124,7 @@ Broadcast có chủ đích bỏ sự kiện cũ khi receiver chậm; tăng dung 
 - Xây dựng `ContextBuilder` dùng chung: persona, goal, skill được chọn, lesson liên quan, kết quả subtask và artifact references; giới hạn kích thước từng phần.
 - Lưu nguồn và độ tin cậy của lesson; chỉ nâng thành quy trình tái sử dụng sau khi verification chứng minh hiệu quả. Giữ nội dung lấy từ tool/file tách khỏi chỉ thị có thẩm quyền.
 - Tách planner/executor/verifier khỏi `ooda_loop.rs`; tách route, DTO và service khỏi các file `main.rs` lớn.
-- Thêm CI cho fmt, clippy, test; chạy test tmux/sandbox trong job môi trường phù hợp. Dùng bộ task cố định để đo tỷ lệ hoàn thành có verification, thời gian, số lần retry và chi phí khi có usage.
+- CI fmt, clippy và test **đã có trên `main`**: `.github/workflows/ci.yml` chạy `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings` và `cargo test --workspace --locked` với toolchain stable. Test tmux/sandbox thật và bộ task cố định để đo tỷ lệ hoàn thành, thời gian, số lần retry và chi phí khi có usage vẫn còn mở.
 - Bổ sung test tích hợp liên crate cho các điểm thiếu hiện nay: schema memory, gateway sandbox, crash/resume, slow stream và credential isolation. Test memory retrieval cần có dữ liệu nhiễu và kiểm tra xếp hạng, vì dữ liệu “recent lessons” có thể làm test hiện tại vẫn pass dù keyword matching sai.
 
 **Nghiệm thu:** đổi persona/skill làm thay đổi context gửi tới engine; bước sau nhận đúng kết quả bước trước; báo cáo benchmark thể hiện chất lượng và tài nguyên tiêu thụ trước/sau thay đổi.
@@ -134,7 +136,7 @@ Broadcast có chủ đích bỏ sự kiện cũ khi receiver chậm; tăng dung 
 | 1 | Sửa schema memory, đường dẫn/context riêng task; gateway áp dụng sandbox, engine registry và account isolation | Các test hồi quy của mục 1–2 pass | **Đang triển khai:** đã tách schema, khóa ghi lessons và dùng execution service ở các đường gọi chính; cần xác minh toàn bộ cô lập context và credential. |
 | 2 | Verifier, TaskResult, giới hạn policy và output | Không báo Completed khi thiếu bằng chứng; CLI/API trả kết quả có cấu trúc | **Đang triển khai:** có verifier và TaskResult; cần kiểm tra đầy đủ giới hạn output và đường gọi. |
 | 3 | TaskStore, submit 202, queue giới hạn, checkpoint, approval/resume/cancel | Qua test restart, idempotency và cancel; không chạy trùng bước đã xác nhận | **Đã chứng minh (2026-12-03):** mở lại SQLite sau checkpoint giữa chừng, resume bỏ qua bước `Completed`, submit trùng idempotency key không tạo task/sự kiện mới, dispatch trùng chỉ claim một lần. |
-| 4 | Replay sự kiện, SSE backpressure, ContextBuilder, benchmark/CI mở rộng | Client chậm vẫn theo dõi đúng; có số liệu chất lượng trước/sau | **Replay và backpressure đã làm.** Chưa có benchmark chất lượng trước/sau. |
+| 4 | Replay sự kiện, SSE backpressure, ContextBuilder, benchmark/CI mở rộng | Client chậm vẫn theo dõi đúng; có số liệu chất lượng trước/sau | **Replay, backpressure và CI fmt/clippy/test đã có.** ContextBuilder và benchmark chất lượng trước/sau vẫn mở. |
 
 ## Kết quả nghiệm thu thực tế (04/11/2026)
 
@@ -167,4 +169,13 @@ Chưa thực hiện benchmark tải, fault injection hay kiểm tra provider th�
 
 Không đổi field metadata trong `Cargo.toml`. API cũ giữ nguyên; thêm endpoint và query ở trên.
 
-**Còn lại:** benchmark chất lượng trước/sau (P2), và không hứa exactly-once cho bước side effect đã chạy một phần nhưng chưa được checkpoint `Completed` — bước đó vẫn cần resume tường minh. Token chat không được phát lại; chỉ có tín hiệu buffer đầy.
+**Còn lại:** benchmark chất lượng trước/sau (P2). Bước side effect đã chạy một phần nhưng chưa checkpoint `Completed` cần resume tường minh. Token chat không nằm trong replay; client chỉ nhận tín hiệu buffer đầy.
+
+## Đối chiếu 2026-12-03 — những mục đã kiểm trên `main`
+
+- **Đã xong — CI.** Workflow `CI` trên stable, như mục 7.
+- **Đã xong — giấy phép.** `[workspace.package] license = "MIT OR Apache-2.0"`, kèm `LICENSE-MIT` và `LICENSE-APACHE`.
+- **Đã xong — tách backlog.** Hàng đợi mở ở `RESEARCH_BACKLOG.md`. Đề tài xong ở `docs/backlog/ARCHIVE.md`. P2 còn chặn ở `docs/backlog/DEFERRED.md`.
+- **Đã xong — replay.** `Last-Event-ID` / `last_event_id` trên `GET /api/v1/events` và WebSocket; `GET /api/v1/task-events?after=` đọc SQLite. Hai sequence không dùng chung.
+- **Chưa xong — xác nhận host sandbox và guardrail theo từ.** `check_command_safety` vẫn khớp substring sau khi chuẩn hoá chuỗi. `--sandbox host` vẫn thực thi trực tiếp. Hai việc này nằm ở [PR #6](https://github.com/tuzyvn/tuzygent/pull/6), chưa có trên `main`.
+- **Chưa xong — benchmark chất lượng trước/sau** ở đợt 4.

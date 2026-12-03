@@ -24,7 +24,22 @@ from typing import List, Dict, Tuple, Optional
 ROOT_DIR = Path(__file__).resolve().parent.parent
 CARGO_TOML = ROOT_DIR / "Cargo.toml"
 BACKLOG_FILE = ROOT_DIR / "RESEARCH_BACKLOG.md"
+ARCHIVE_FILE = ROOT_DIR / "docs" / "backlog" / "ARCHIVE.md"
+DEFERRED_FILE = ROOT_DIR / "docs" / "backlog" / "DEFERRED.md"
 MEMORY_FILE = ROOT_DIR / "storage" / "harness_memory" / "harness_lessons.json"
+
+
+def read_recorded_topics() -> str:
+    """Active backlog plus archived and deferred topics.
+
+    Discovery must see titles that were moved out of RESEARCH_BACKLOG.md.
+    Otherwise a completed or deferred topic is treated as new and appended again.
+    """
+    chunks = []
+    for path in (BACKLOG_FILE, ARCHIVE_FILE, DEFERRED_FILE):
+        if path.exists():
+            chunks.append(path.read_text(encoding="utf-8"))
+    return "\n".join(chunks)
 
 
 def get_workspace_crates() -> List[Path]:
@@ -285,7 +300,10 @@ def analyze_runtime_lessons() -> List[Dict]:
 
 
 def is_topic_in_backlog(title: str, existing_content: str) -> bool:
-    """Fast O(1)/substring check whether a topic title or normalized file refactor target is already in RESEARCH_BACKLOG.md."""
+    """Substring check for a title, or for any file-split topic of the same path.
+
+    Callers pass read_recorded_topics(), which includes the archive and deferred list.
+    """
     if title in existing_content:
         return True
     if title.startswith("Phân tách cấu trúc tệp nguyên khối ("):
@@ -409,14 +427,12 @@ def discover_topics(force_brainstorm: bool = False) -> List[Dict]:
     """
     Execute dynamic discovery across AST smells, complexity percentiles, runtime lessons,
     and automatic frontier feature brainstorming when maintenance topics are exhausted.
-    Only returns genuinely NEW topics not yet recorded in RESEARCH_BACKLOG.md.
+    Only returns genuinely NEW topics not yet recorded in the backlog, archive, or deferred list.
     """
     crates = get_workspace_crates()
     rs_files = get_all_production_rs_files(crates)
 
-    existing_content = ""
-    if BACKLOG_FILE.exists():
-        existing_content = BACKLOG_FILE.read_text(encoding="utf-8")
+    existing_content = read_recorded_topics()
 
     raw_maintenance = []
     if not force_brainstorm:
@@ -445,10 +461,8 @@ def discover_topics(force_brainstorm: bool = False) -> List[Dict]:
 
 
 def sync_to_backlog(topics: List[Dict]) -> int:
-    """Sync newly discovered topics into RESEARCH_BACKLOG.md without duplicating."""
-    existing_content = ""
-    if BACKLOG_FILE.exists():
-        existing_content = BACKLOG_FILE.read_text(encoding="utf-8")
+    """Append newly discovered topics to RESEARCH_BACKLOG.md without duplicating archived ones."""
+    existing_content = read_recorded_topics()
 
     new_entries = []
     added = 0

@@ -1,0 +1,64 @@
+# Publish a GitHub Release when a vMAJOR.MINOR.PATCH tag is pushed.
+# The tag must match [workspace.package] version and a CHANGELOG.md heading.
+# Only Linux x86_64 is built: nix, bundled SQLite, and native TLS make other
+# targets a separate cross-compile setup.
+
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  linux-x86_64:
+    name: Linux x86_64
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Require a semver tag and its changelog section
+        run: python3 scripts/changelog_section.py "${GITHUB_REF_NAME}" --cargo Cargo.toml --output release_notes.md
+
+      - name: Install native build dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends pkg-config libssl-dev cmake
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: rust-stable
+
+      - name: Build release binaries
+        run: |
+          export AGENTCTL_RELEASE_DATE="$(git show -s --format=%cs HEAD)"
+          cargo build --release --locked -p agent-cli --bin agent-ctl -p agent-server --bin agent-server
+
+      - name: Package Linux x86_64 binaries
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          stage="dist/tuzygent-${version}-linux-x86_64"
+          mkdir -p "${stage}"
+          cp target/release/agent-ctl target/release/agent-server "${stage}/"
+          tar -C dist -czf "dist/tuzygent-${version}-linux-x86_64.tar.gz" "tuzygent-${version}-linux-x86_64"
+          (cd "${stage}" && sha256sum agent-ctl agent-server) > "dist/tuzygent-${version}-linux-x86_64.sha256"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          gh release create "${GITHUB_REF_NAME}" \
+            --title "${GITHUB_REF_NAME}" \
+            --notes-file release_notes.md \
+            "dist/tuzygent-${version}-linux-x86_64.tar.gz" \
+            "dist/tuzygent-${version}-linux-x86_64.sha256"

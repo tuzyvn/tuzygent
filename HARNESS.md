@@ -10,12 +10,12 @@ Harness không chỉ là bộ chấm thi (chạy test), mà là một hệ thố
 
 | Thành phần | File / Module đảm nhiệm | Vai trò trong quá trình tự nghiên cứu |
 | :--- | :--- | :--- |
-| **1. Đề tài nghiên cứu** | [`RESEARCH_BACKLOG.md`](file:///home/fox/tuzygent/RESEARCH_BACKLOG.md) & [`IMPROVEMENT_PLAN.md`](file:///home/fox/tuzygent/IMPROVEMENT_PLAN.md) | Chứa danh mục đề tài kiến trúc, ranh giới sandbox, chống panic, tối ưu Task Store. Khi hết, tự động sinh tiếp! |
-| **2. Tự sinh đề tài động** | [`harness/topic_generator.py`](file:///home/fox/tuzygent/harness/topic_generator.py) | **Zero-hardcoding**: Quét động AST mã nguồn (`.unwrap()`, `panic!()`), phân vị P90 LOC, và lỗi tái diễn từ runtime. |
-| **3. Trí nhớ bài học** | [`storage/harness_memory/harness_lessons.json`](file:///home/fox/tuzygent/storage/harness_memory/harness_lessons.json) | Nhớ các lần giải thất bại trước đó để Agent không lặp lại sai lầm. |
-| **4. Bộ não nghiên cứu** | [`harness/researcher.py`](file:///home/fox/tuzygent/harness/researcher.py) & `agent-ctl run` | Trích xuất đề tài, nạp bài học quá khứ, gọi AI Engine (`antigravity`/`claude`/`codex`) để lập giả thuyết và sửa code. |
-| **5. Hội đồng chấm thi** | [`harness/evaluators/benchmark.py`](file:///home/fox/tuzygent/harness/evaluators/benchmark.py) | Đo lường khách quan: chạy 1,172+ tests (99 suites), Clippy linter, và 4 kịch bản ranh giới. |
-| **6. Cấp phép Release** | [`harness/orchestrator.py`](file:///home/fox/tuzygent/harness/orchestrator.py) & `agent-ctl update` | Nếu điểm số cao hơn và không có lỗi mới, tự động build release và thay thế nhị phân hệ thống. |
+| **1. Đề tài nghiên cứu** | [`RESEARCH_BACKLOG.md`](RESEARCH_BACKLOG.md), [`docs/backlog/ARCHIVE.md`](docs/backlog/ARCHIVE.md), [`docs/backlog/DEFERRED.md`](docs/backlog/DEFERRED.md) | Backlog đang mở nằm ở RESEARCH_BACKLOG.md. Đề tài đã xong nằm ở ARCHIVE. P2 còn chặn nằm ở DEFERRED. Harness chỉ lấy khối `PENDING_RESEARCH`. |
+| **2. Tự sinh đề tài động** | [`harness/topic_generator.py`](harness/topic_generator.py) | **Zero-hardcoding**: Quét động AST mã nguồn (`.unwrap()`, `panic!()`), phân vị P90 LOC, và lỗi tái diễn từ runtime. |
+| **3. Trí nhớ bài học** | [`storage/harness_memory/harness_lessons.json`](storage/harness_memory/harness_lessons.json) | Nhớ các lần giải thất bại trước đó để Agent không lặp lại sai lầm. |
+| **4. Bộ não nghiên cứu** | [`harness/researcher.py`](harness/researcher.py) & `agent-ctl run` | Trích xuất đề tài, nạp bài học quá khứ, gọi AI Engine (`antigravity`/`claude`/`codex`) để lập giả thuyết và sửa code. |
+| **5. Hội đồng chấm thi** | [`harness/evaluators/benchmark.py`](harness/evaluators/benchmark.py) | Đo lường khách quan: chạy 1,172+ tests (99 suites), Clippy linter, và 4 kịch bản ranh giới. |
+| **6. Cấp phép Release** | [`harness/orchestrator.py`](harness/orchestrator.py) khi có `--release` | Benchmark đạt không tăng version. Chỉ `--release` / `--update` mới bump, commit và thay binary local. Tag GitHub nằm ở [`RELEASING.md`](RELEASING.md). |
 
 ```mermaid
 flowchart TD
@@ -35,7 +35,8 @@ flowchart TD
     subgraph S2["2. BENCHMARK (Hội đồng chấm thi)"]
         E["harness/evaluators/benchmark.py"]
         D --> E
-        E -->|PASS 100%| F["Gatekeeper: Tự động Build & Update agent-ctl"]
+        E -->|PASS 100%| F["Ghi nhận đạt. Không bump version"]
+        F -->|chỉ khi --release| H["Bump, commit, cài agent-ctl"]
         E -->|FAIL| G["Ghi nhận bài học mới vào harness_lessons.json"]
     end
 
@@ -46,7 +47,7 @@ flowchart TD
 
 ## 2. Hướng dẫn sử dụng nhanh (Quickstart)
 
-Script điều phối chính nằm tại [`scripts/run_harness.sh`](file:///home/fox/tuzygent/scripts/run_harness.sh).
+Script điều phối chính nằm tại [`scripts/run_harness.sh`](scripts/run_harness.sh).
 
 ### 2.1. Quét mã nguồn và tự động phát hiện đề tài mới (Zero-Hardcode)
 Hệ thống tự động phân tích tĩnh cây mã nguồn Rust để tìm các điểm rủi ro panic (`.unwrap()`), tệp nguyên khối vượt phân vị P90 LOC, và bóc tách lỗi từ `HarnessMemoryStore`:
@@ -74,20 +75,27 @@ Hệ thống tự động phân tích tĩnh cây mã nguồn Rust để tìm cá
 ```
 
 #### Quy trình tự hành trong chế độ Continuous:
-1. **Lấy đề tài P0 tiếp theo** từ [`RESEARCH_BACKLOG.md`](file:///home/fox/tuzygent/RESEARCH_BACKLOG.md).
+1. **Lấy đề tài pending ưu tiên P0** từ [`RESEARCH_BACKLOG.md`](RESEARCH_BACKLOG.md). Khối có `COMPLETED` hoặc `BLOCKED` bị bỏ qua.
 2. **Khởi chạy Agent** tự phân tích, viết test TDD và refactor code.
 3. **Gatekeeper đo lường**: Chạy toàn bộ 1,172+ tests và clippy.
-4. **Tự động thẩm định & Cập nhật**:
+4. **Tự động thẩm định**:
    - Đánh dấu đề tài là `COMPLETED ✅` trong backlog.
-   - Tự động build release và thay thế binary `agent-ctl`.
+   - Không tăng version và không tạo commit `chore(release)`. Thêm `--release` nếu muốn bump, cài binary local và push nhánh hiện tại.
 5. **Nghỉ 3 giây và tự động chuyển sang đề tài tiếp theo** mà không cần người dùng gõ lệnh lại.
 6. **Bảo vệ chống kẹt (Circuit Breaker)**: Nếu một đề tài thất bại 2 lần liên tiếp, hệ thống tự động ghi bài học lỗi, đánh dấu `BLOCKED ⚠️` và tiếp tục các đề tài khác để không bị treo vòng lặp.
 
-### 2.3. Chạy đánh giá toàn diện & Tự động nâng cấp binary
-Chạy toàn bộ bộ test, clippy, kịch bản scenario. Nếu đạt 100%, hệ thống tự động build bản release và thay thế binary `agent-ctl`:
+### 2.3. Chạy đánh giá toàn diện
+Chạy toàn bộ bộ test, clippy và kịch bản scenario. Kết quả đạt không đổi version trong `Cargo.toml` và không tạo commit release:
 ```bash
 ./scripts/run_harness.sh
 ```
+
+Để bump version, commit, cài `~/.local/bin/agent-ctl` và push nhánh hiện tại, phải gọi tường minh. Lệnh này không tạo git tag:
+```bash
+./scripts/run_harness.sh --release
+```
+
+Cách cắt GitHub Release nằm trong [`RELEASING.md`](RELEASING.md).
 
 ### 2.4. Chỉ chạy đo lường Benchmark & Scorecard
 Chỉ kiểm tra và in bảng điểm đánh giá, không thay đổi binary:
@@ -126,9 +134,9 @@ agent-ctl update --check
 
 ## 3. Cơ chế tự động sinh đề tài hoàn toàn động (Zero-Hardcoding Engine)
 
-Để tránh tình trạng "hết đề tài thì dừng" hoặc "đề tài bị hardcode giả tạo", module [`harness/topic_generator.py`](file:///home/fox/tuzygent/harness/topic_generator.py) được xây dựng dựa trên 100% dữ liệu thực từ codebase:
+Để tránh tình trạng "hết đề tài thì dừng" hoặc "đề tài bị hardcode giả tạo", module [`harness/topic_generator.py`](harness/topic_generator.py) được xây dựng dựa trên 100% dữ liệu thực từ codebase:
 
-1. **Tự động nhận diện Workspace Crates**: Phân tích trực tiếp từ root [`Cargo.toml`](file:///home/fox/tuzygent/Cargo.toml), không phụ thuộc vào đường dẫn tĩnh.
+1. **Tự động nhận diện Workspace Crates**: Phân tích trực tiếp từ root [`Cargo.toml`](Cargo.toml), không phụ thuộc vào đường dẫn tĩnh.
 2. **Phân tích AST & Quét rủi ro trực tiếp**:
    - Quét chính xác số lượng `.unwrap()` và `.expect()` trong code sản xuất (bỏ qua `tests/`).
    - Quét các lệnh `panic!()` và khối `unsafe {}` để đưa vào đề tài ưu tiên cao (**P0**).
@@ -169,9 +177,9 @@ scripts/
 
 ## 5. Cơ chế trí nhớ tự sửa lỗi (Self-Healing Collective Memory)
 
-Harness kết nối trực tiếp với cấu trúc [`HarnessLesson`](file:///home/fox/tuzygent/crates/agent-runtime/src/harness.rs#L8-L18) của Agent Runtime:
+Harness kết nối trực tiếp với cấu trúc [`HarnessLesson`](crates/agent-runtime/src/harness.rs) của Agent Runtime:
 
-- Khi phát sinh lỗi trong quá trình chạy test hoặc scenario, [`memory_bridge.py`](file:///home/fox/tuzygent/harness/memory_bridge.py) sẽ lưu bài học vào:
+- Khi phát sinh lỗi trong quá trình chạy test hoặc scenario, [`memory_bridge.py`](harness/memory_bridge.py) sẽ lưu bài học vào:
   ```text
   storage/harness_memory/harness_lessons.json
   ```
@@ -189,16 +197,18 @@ Khi kích hoạt Agent tự sửa lỗi thông qua `agent-ctl`, hệ thống s�
 ## 6. Tự động hóa chu trình nghiên cứu (Continuous Automation)
 
 ### Thiết lập chạy định kỳ ban đêm (Cronjob)
-Mỗi đêm tự động kiểm tra, quét đề tài mới, thẩm định và cập nhật bản mới:
+Mỗi đêm tự động kiểm tra và thẩm định. Lệnh này không tăng version:
 ```bash
 crontab -e
 ```
 Thêm dòng sau:
 ```cron
-0 2 * * * cd /home/fox/tuzygent && ./scripts/run_harness.sh >> storage/harness.log 2>&1
+0 2 * * * cd /đường/dẫn/clone/tuzygent && ./scripts/run_harness.sh >> storage/harness.log 2>&1
 ```
 
+Thay `/đường/dẫn/clone/tuzygent` bằng thư mục đã clone. Cắt bản GitHub nằm ở [`RELEASING.md`](RELEASING.md).
+
 ### Sử dụng kết hợp với Antigravity Slash Commands
-- Dùng lệnh `/goal` khi muốn giao cho Agent một chuỗi bài toán cải tiến từ [`RESEARCH_BACKLOG.md`](file:///home/fox/tuzygent/RESEARCH_BACKLOG.md):
-  > *"Đọc RESEARCH_BACKLOG.md, chọn 1 mục P0 chưa hoàn thiện, triển khai code và chạy `./scripts/run_harness.sh` để verify rồi cập nhật binary."*
+- Dùng lệnh `/goal` khi muốn giao cho Agent một chuỗi bài toán cải tiến từ [`RESEARCH_BACKLOG.md`](RESEARCH_BACKLOG.md):
+  > *"Đọc RESEARCH_BACKLOG.md, chọn 1 mục P0 chưa hoàn thiện, triển khai code và chạy `./scripts/run_harness.sh --benchmark` để verify. Không tăng version."*
 - Dùng lệnh `/schedule` để hẹn giờ kiểm tra và báo cáo tình trạng Harness định kỳ.

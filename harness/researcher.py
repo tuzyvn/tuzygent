@@ -4,7 +4,8 @@ Autonomous Continuous Researcher Engine for Tuzygent.
 Features:
   - Continuous Loop Mode: Automatically resolves topic N -> gates & verifies -> moves to N+1.
   - Circuit Breaker: Automatically detects stuck topics and skips to next after retries.
-  - Auto-Gatekeeper: Runs benchmarks upon topic completion, commits, and self-updates agent-ctl.
+  - Auto-Gatekeeper: Runs benchmarks upon topic completion. A version bump and
+    release commit happen only when `--release` is passed.
   - Infinite Evolution: Re-scans codebase AST when backlog is depleted.
 """
 
@@ -23,6 +24,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from memory_bridge import load_lessons, record_lesson
 from version_manager import release_and_push
 
+# Pending topics only. Completed history is docs/backlog/ARCHIVE.md.
+# Still-blocked P2 items that are not in the active plan are docs/backlog/DEFERRED.md.
+# topic_generator.read_recorded_topics() reads all three so discovery does not
+# append a title that was moved out of this file. Blocks containing COMPLETED
+# or BLOCKED are skipped; only `PENDING_RESEARCH` is runnable.
 RESEARCH_BACKLOG = Path("RESEARCH_BACKLOG.md")
 IMPROVEMENT_PLAN = Path("IMPROVEMENT_PLAN.md")
 
@@ -130,6 +136,28 @@ def mark_topic_blocked(topic_id: str, reason: str):
         print(f"\n⚠️ [Circuit Breaker] Đã tạm bỏ qua đề tài {topic_id} do lỗi lặp lại. Tiến sang đề tài tiếp theo...")
 
 
+def publish_after_green_benchmark(benchmark_ok: bool, release: bool, summary: str) -> None:
+    """Bump, commit, install, and push only when the benchmark passed and `--release` was set."""
+    if not benchmark_ok:
+        return
+    if not release:
+        print(
+            "\n✅ Benchmark đạt chuẩn. Không tăng version và không tạo commit release. "
+            "Thêm --release nếu muốn bump, commit, cài binary và push."
+        )
+        return
+    print("🚀 Benchmark đạt chuẩn và --release được bật. Tăng version, commit, cập nhật agent-ctl và git push...")
+    try:
+        release_and_push(
+            summary=summary,
+            bump_type="patch",
+            push=True,
+            opt_in=True,
+        )
+    except Exception as exc:
+        print(f"⚠️ Lỗi trong quá trình release/push: {exc}")
+
+
 def generate_research_mission(topic_entry: Dict, engine: str = "antigravity") -> str:
     lessons = load_lessons()
     lessons_summary = ""
@@ -157,6 +185,7 @@ def run_continuous_research_loop(
     continuous: bool = False,
     max_topics: int = 1,
     dry_run: bool = False,
+    release: bool = False,
 ):
     print("==================================================")
     print("   TUZYGENT AUTONOMOUS CONTINUOUS RESEARCH LOOP   ")
@@ -225,19 +254,15 @@ def run_continuous_research_loop(
                 failure_tracker.pop(topic_id, None)
                 completed_count += 1
 
-                # Gatekeeper Verification & Self-Update + Version Bump + Git Push
+                # Gatekeeper. Version bump and release commit only with --release.
                 print("\n🔍 Đang kích hoạt Gatekeeper đo lường toàn diện sau khi hoàn thành đề tài...")
                 bench_proc = subprocess.run(["python3", "harness/evaluators/benchmark.py"])
                 if bench_proc.returncode == 0:
-                    print("🚀 Benchmark đạt chuẩn 100%! Tự động tăng version, commit, cập nhật agent-ctl và git push...")
-                    try:
-                        release_and_push(
-                            summary=current_topic["title"],
-                            bump_type="patch",
-                            push=True,
-                        )
-                    except Exception as exc:
-                        print(f"⚠️ Lỗi trong quá trình release/push: {exc}")
+                    publish_after_green_benchmark(
+                        benchmark_ok=True,
+                        release=release,
+                        summary=current_topic["title"],
+                    )
                 else:
                     print("\n🚨 [Gatekeeper] Benchmark phát hiện lỗi hồi quy! Đang tự động nạp đề tài P0 sửa lỗi ngay...")
                     record_lesson(
@@ -286,6 +311,11 @@ def main():
     parser.add_argument("--continuous", "-c", action="store_true", help="Chạy liên tục không ngừng cho đến khi hết backlog")
     parser.add_argument("--max-topics", "-m", type=int, default=1, help="Số lượng đề tài tối đa cần giải quyết trong phiên (mặc định: 1)")
     parser.add_argument("--dry-run", action="store_true", help="Chỉ lập kế hoạch, không thực thi process")
+    parser.add_argument(
+        "--release",
+        action="store_true",
+        help="Sau benchmark đạt, bump version, commit release, cài binary và push. Mặc định tắt.",
+    )
     args = parser.parse_args()
 
     max_t = 999999 if args.continuous else args.max_topics
@@ -296,6 +326,7 @@ def main():
         continuous=args.continuous,
         max_topics=max_t,
         dry_run=args.dry_run,
+        release=args.release,
     )
 
 
