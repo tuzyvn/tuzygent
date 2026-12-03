@@ -143,6 +143,10 @@ Updater dùng clone tạm, không thay đổi workspace hiện tại. Binary cũ
 sau khi build và kiểm tra `--version` thành công; thư mục chứa binary phải có quyền
 ghi. Với cài đặt qua symlink, updater thay file đích của symlink.
 
+`agent-ctl update` chỉ build lại binary local từ `main`. Số phiên bản, `CHANGELOG.md`
+và GitHub Release được cắt theo [RELEASING.md](RELEASING.md). Harness không tự tăng
+version khi benchmark đạt.
+
 Các lệnh quản trị và điều phối OS AI:
 ```bash
 # 1. Liệt kê và kiểm tra kết nối các AI CLI engine của hệ thống
