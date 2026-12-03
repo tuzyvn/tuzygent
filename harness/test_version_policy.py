@@ -270,18 +270,21 @@ class ChangelogSectionTests(unittest.TestCase):
                 )
             self.assertEqual(mismatch, 1)
 
-    def test_repository_changelog_records_unreleased_work(self):
+    def test_repository_changelog_records_the_first_release(self):
         text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
         for needle in (
             "## [Unreleased]",
+            "## [0.2.0] - 2026-12-03",
             "stable",
             "LICENSE-MIT",
             "Last-Event-ID",
             "docs/backlog/ARCHIVE.md",
             "pull request #6",
+            "README.md",
         ):
             self.assertIn(needle, text)
-        self.assertNotIn("## [0.2.0]", text)
+        unreleased = text.split("## [Unreleased]", 1)[1].split("## [", 1)[0]
+        self.assertNotIn("### ", unreleased)
 
 
 if __name__ == "__main__":
