@@ -46,15 +46,16 @@ case "${MODE}" in
     python3 harness/memory_bridge.py list
     ;;
   --update|-u|--release|--push)
-    # Tăng version, commit, cập nhật release nhị phân hệ thống và push code lên git
+    # Tường minh: tăng version, commit release, cài binary và push nhánh hiện tại.
+    # Không tạo git tag. Quy trình GitHub Release nằm trong RELEASING.md.
     python3 harness/orchestrator.py --update "${@:2}"
     ;;
   --bump)
-    # Gọi trực tiếp bộ quản lý version & push
+    # Opt-in: gọi trực tiếp bộ quản lý version (bump, commit, cài binary, push).
     python3 harness/version_manager.py "${@:2}"
     ;;
   --all|*)
-    # Vòng lặp thẩm định & gatekeeper (Pass benchmark -> Tăng version + Commit + Update binary + Push)
+    # Benchmark. Không tăng version và không tạo commit release.
     python3 harness/orchestrator.py "${@:2}"
     ;;
 esac

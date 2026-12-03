@@ -17,7 +17,7 @@ import time
 from pathlib import Path
 
 from memory_bridge import find_lessons, load_lessons
-from version_manager import get_current_version, release_and_push
+from version_manager import release_and_push
 
 
 def run_cmd(cmd, check=True):
@@ -33,14 +33,15 @@ def evaluate():
 
 
 def trigger_self_update(summary=None, bump_type="patch", push=True, force_bump=False):
-    print("\n🚀 [Update Gatekeeper] Bumping version, committing, building release & pushing to remote...")
+    print("\n🚀 [Update Gatekeeper] Opt-in release: bump version, commit, build, and push...")
     new_ver = release_and_push(
         summary=summary,
         bump_type=bump_type,
         push=push,
         force_bump=force_bump,
+        opt_in=True,
     )
-    print(f"✅ System agent-ctl binary updated & pushed successfully (v{new_ver}).")
+    print(f"✅ System agent-ctl binary updated (v{new_ver}).")
 
 
 def print_evolution_status():
@@ -58,7 +59,8 @@ def print_evolution_status():
 def main():
     parser = argparse.ArgumentParser(description="Tuzygent Autonomous Evolution Harness")
     parser.add_argument("--benchmark", action="store_true", help="Run benchmark evaluation only")
-    parser.add_argument("--update", action="store_true", help="Bump version, commit, update binary and push")
+    parser.add_argument("--update", action="store_true", help="Opt in: bump version, commit, update binary and push")
+    parser.add_argument("--release", action="store_true", help="Alias of --update. Does nothing unless this flag or --update is set")
     parser.add_argument("--bump", choices=["patch", "minor", "major"], default="patch", help="Version bump level")
     parser.add_argument("--no-push", action="store_true", help="Skip git push after release")
     parser.add_argument("--force-bump", action="store_true", help="Force version bump even if no working tree diff")
@@ -71,7 +73,7 @@ def main():
         passed = evaluate()
         sys.exit(0 if passed else 1)
 
-    if args.update:
+    if args.update or args.release:
         trigger_self_update(
             bump_type=args.bump,
             push=not args.no_push,
@@ -79,16 +81,12 @@ def main():
         )
         sys.exit(0)
 
-    # Standard loop: Benchmark -> Gatekeep -> Bump + Commit + Build + Push
+    # Benchmark only. A green run does not bump the version or create a release commit.
     passed = evaluate()
     if passed:
         print("\n🎉 All benchmarks and scenarios passed cleanly!")
-        trigger_self_update(
-            summary="verified benchmark & harness scenarios pass",
-            bump_type=args.bump,
-            push=not args.no_push,
-            force_bump=args.force_bump,
-        )
+        print("Phiên bản workspace không đổi. Không có commit release.")
+        print("Để bump, commit và push, chạy lại với --release hoặc ./scripts/run_harness.sh --release.")
     else:
         print("\n⚠️ Baseline benchmark has failures. Check storage/harness_memory for recorded lessons.")
         sys.exit(1)

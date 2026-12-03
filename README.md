@@ -91,10 +91,12 @@ Quickstart luôn đặt token, bind `127.0.0.1`, và dùng bubblewrap hoặc doc
 | [RESEARCH_BACKLOG.md](RESEARCH_BACKLOG.md) | Đề tài đang mở |
 | [docs/backlog/ARCHIVE.md](docs/backlog/ARCHIVE.md) | Đề tài đã xong |
 | [docs/backlog/DEFERRED.md](docs/backlog/DEFERRED.md) | P2 còn chặn |
+| [CHANGELOG.md](CHANGELOG.md) | Các thay đổi đã merge trên `main` |
+| [RELEASING.md](RELEASING.md) | Semver và cách cắt bản |
 
-[SECURITY.md](SECURITY.md) (mô hình đe doạ và cách báo cáo) đang được thêm trong [PR #6](https://github.com/tuzyvn/tuzygent/pull/6). [CHANGELOG.md](CHANGELOG.md) và [RELEASING.md](RELEASING.md) đang được thêm trong [PR #8](https://github.com/tuzyvn/tuzygent/pull/8).
+[SECURITY.md](SECURITY.md) (mô hình đe doạ và cách báo cáo) đang được thêm trong [PR #6](https://github.com/tuzyvn/tuzygent/pull/6).
 
-CI trên `main` chạy ba job: `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, và `cargo test --workspace --locked`, với toolchain stable.
+CI trên `main` chạy bốn job với toolchain stable: `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --locked`, và harness (`python3 harness/test_backlog_format.py`, `python3 harness/test_version_policy.py`).
 
 ---
 
@@ -109,6 +111,8 @@ tuzygent/
 ├── docker-compose.yml
 ├── LICENSE-MIT
 ├── LICENSE-APACHE
+├── CHANGELOG.md
+├── RELEASING.md
 ├── agents/                     # architect, developer, reviewer, sre
 ├── crates/
 │   ├── agent-domain/
@@ -238,7 +242,7 @@ agent-ctl update --check
 agent-ctl update
 ```
 
-Một số lệnh khác:
+`agent-ctl update` chỉ build lại binary local từ `main`. Số phiên bản, [CHANGELOG.md](CHANGELOG.md) và GitHub Release được cắt theo [RELEASING.md](RELEASING.md). Harness không tự tăng version khi benchmark đạt. Muốn bump, commit và cài binary local thì gọi tường minh `./scripts/run_harness.sh --release`. Lệnh đó không tạo git tag.
 
 ```bash
 ./target/release/agent-ctl engines --workspace .

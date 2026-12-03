@@ -76,3 +76,13 @@ jobs:
           cache-on-failure: true
       - name: Workspace tests
         run: cargo test --workspace --locked
+
+  harness:
+    name: harness
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Harness unit tests
+        run: |
+          python3 harness/test_backlog_format.py
+          python3 harness/test_version_policy.py

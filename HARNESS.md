@@ -15,7 +15,7 @@ Harness không chỉ là bộ chấm thi (chạy test), mà là một hệ thố
 | **3. Trí nhớ bài học** | [`storage/harness_memory/harness_lessons.json`](storage/harness_memory/harness_lessons.json) | Nhớ các lần giải thất bại trước đó để Agent không lặp lại sai lầm. |
 | **4. Bộ não nghiên cứu** | [`harness/researcher.py`](harness/researcher.py) & `agent-ctl run` | Trích xuất đề tài, nạp bài học quá khứ, gọi AI Engine (`antigravity`/`claude`/`codex`) để lập giả thuyết và sửa code. |
 | **5. Hội đồng chấm thi** | [`harness/evaluators/benchmark.py`](harness/evaluators/benchmark.py) | Đo lường khách quan: chạy 1,172+ tests (99 suites), Clippy linter, và 4 kịch bản ranh giới. |
-| **6. Cấp phép Release** | [`harness/orchestrator.py`](harness/orchestrator.py) & `agent-ctl update` | Nếu điểm số cao hơn và không có lỗi mới, tự động build release và thay thế nhị phân hệ thống. |
+| **6. Cấp phép Release** | [`harness/orchestrator.py`](harness/orchestrator.py) khi có `--release` | Benchmark đạt không tăng version. Chỉ `--release` / `--update` mới bump, commit và thay binary local. Tag GitHub nằm ở [`RELEASING.md`](RELEASING.md). |
 
 ```mermaid
 flowchart TD
@@ -35,7 +35,8 @@ flowchart TD
     subgraph S2["2. BENCHMARK (Hội đồng chấm thi)"]
         E["harness/evaluators/benchmark.py"]
         D --> E
-        E -->|PASS 100%| F["Gatekeeper: Tự động Build & Update agent-ctl"]
+        E -->|PASS 100%| F["Ghi nhận đạt. Không bump version"]
+        F -->|chỉ khi --release| H["Bump, commit, cài agent-ctl"]
         E -->|FAIL| G["Ghi nhận bài học mới vào harness_lessons.json"]
     end
 
@@ -77,17 +78,24 @@ Hệ thống tự động phân tích tĩnh cây mã nguồn Rust để tìm cá
 1. **Lấy đề tài pending ưu tiên P0** từ [`RESEARCH_BACKLOG.md`](RESEARCH_BACKLOG.md). Khối có `COMPLETED` hoặc `BLOCKED` bị bỏ qua.
 2. **Khởi chạy Agent** tự phân tích, viết test TDD và refactor code.
 3. **Gatekeeper đo lường**: Chạy toàn bộ 1,172+ tests và clippy.
-4. **Tự động thẩm định & Cập nhật**:
+4. **Tự động thẩm định**:
    - Đánh dấu đề tài là `COMPLETED ✅` trong backlog.
-   - Tự động build release và thay thế binary `agent-ctl`.
+   - Không tăng version và không tạo commit `chore(release)`. Thêm `--release` nếu muốn bump, cài binary local và push nhánh hiện tại.
 5. **Nghỉ 3 giây và tự động chuyển sang đề tài tiếp theo** mà không cần người dùng gõ lệnh lại.
 6. **Bảo vệ chống kẹt (Circuit Breaker)**: Nếu một đề tài thất bại 2 lần liên tiếp, hệ thống tự động ghi bài học lỗi, đánh dấu `BLOCKED ⚠️` và tiếp tục các đề tài khác để không bị treo vòng lặp.
 
-### 2.3. Chạy đánh giá toàn diện & Tự động nâng cấp binary
-Chạy toàn bộ bộ test, clippy, kịch bản scenario. Nếu đạt 100%, hệ thống tự động build bản release và thay thế binary `agent-ctl`:
+### 2.3. Chạy đánh giá toàn diện
+Chạy toàn bộ bộ test, clippy và kịch bản scenario. Kết quả đạt không đổi version trong `Cargo.toml` và không tạo commit release:
 ```bash
 ./scripts/run_harness.sh
 ```
+
+Để bump version, commit, cài `~/.local/bin/agent-ctl` và push nhánh hiện tại, phải gọi tường minh. Lệnh này không tạo git tag:
+```bash
+./scripts/run_harness.sh --release
+```
+
+Cách cắt GitHub Release nằm trong [`RELEASING.md`](RELEASING.md).
 
 ### 2.4. Chỉ chạy đo lường Benchmark & Scorecard
 Chỉ kiểm tra và in bảng điểm đánh giá, không thay đổi binary:
@@ -189,7 +197,7 @@ Khi kích hoạt Agent tự sửa lỗi thông qua `agent-ctl`, hệ thống s�
 ## 6. Tự động hóa chu trình nghiên cứu (Continuous Automation)
 
 ### Thiết lập chạy định kỳ ban đêm (Cronjob)
-Mỗi đêm tự động kiểm tra, quét đề tài mới, thẩm định và cập nhật bản mới:
+Mỗi đêm tự động kiểm tra và thẩm định. Lệnh này không tăng version:
 ```bash
 crontab -e
 ```
@@ -198,9 +206,9 @@ Thêm dòng sau:
 0 2 * * * cd /đường/dẫn/clone/tuzygent && ./scripts/run_harness.sh >> storage/harness.log 2>&1
 ```
 
-Thay `/đường/dẫn/clone/tuzygent` bằng thư mục đã clone. Trên `main` hiện tại, `./scripts/run_harness.sh` không kèm cờ sẽ gọi `harness/orchestrator.py`: benchmark đạt thì script tăng version, commit và push. [PR #8](https://github.com/tuzyvn/tuzygent/pull/8) thêm [RELEASING.md](RELEASING.md) và tách bước cắt bản ra khỏi vòng harness. Hành vi tự push vẫn còn cho đến khi PR đó được merge.
+Thay `/đường/dẫn/clone/tuzygent` bằng thư mục đã clone. Cắt bản GitHub nằm ở [`RELEASING.md`](RELEASING.md).
 
 ### Sử dụng kết hợp với Antigravity Slash Commands
 - Dùng lệnh `/goal` khi muốn giao cho Agent một chuỗi bài toán cải tiến từ [`RESEARCH_BACKLOG.md`](RESEARCH_BACKLOG.md):
-  > *"Đọc RESEARCH_BACKLOG.md, chọn 1 mục P0 chưa hoàn thiện, triển khai code và chạy `./scripts/run_harness.sh` để verify rồi cập nhật binary."*
+  > *"Đọc RESEARCH_BACKLOG.md, chọn 1 mục P0 chưa hoàn thiện, triển khai code và chạy `./scripts/run_harness.sh --benchmark` để verify. Không tăng version."*
 - Dùng lệnh `/schedule` để hẹn giờ kiểm tra và báo cáo tình trạng Harness định kỳ.
