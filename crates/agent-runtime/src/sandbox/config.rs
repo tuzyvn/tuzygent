@@ -1,4 +1,4 @@
-use super::driver::SandboxDriverKind;
+use super::driver::{SandboxDriverKind, DEFAULT_SANDBOX_IMAGE};
 use agent_engine::config::{CredentialMount, SecurityConfig};
 use anyhow::Result;
 
@@ -33,7 +33,7 @@ impl Default for SandboxConfig {
             } else {
                 SandboxDriverKind::Docker
             },
-            docker_image: "tuzygent-engine:latest".to_string(),
+            docker_image: DEFAULT_SANDBOX_IMAGE.to_string(),
             ro_credentials: sec.mount_credentials,
             env_whitelist: sec.allowed_env_vars,
             memory_limit_mb: Some(4096),
