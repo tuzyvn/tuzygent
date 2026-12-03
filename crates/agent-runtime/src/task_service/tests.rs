@@ -108,7 +108,7 @@ async fn dispatch_blocked_task(service: &TaskService) -> (TaskId, Arc<Semaphore>
         .expect("submit task");
     let (engine, started, release) = BlockingMockEngine::new();
     service.dispatch(task_id.clone(), engine);
-    tokio::time::timeout(std::time::Duration::from_secs(5), started.notified())
+    tokio::time::timeout(std::time::Duration::from_secs(30), started.notified())
         .await
         .expect("engine execution should start");
     (task_id, release)

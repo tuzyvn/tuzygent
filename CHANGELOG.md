@@ -35,6 +35,11 @@ after that counter stopped being the release process. `Cargo.toml` still says
 
 ### Security
 
-- Hardening of the host-sandbox default, shell-aware guardrails, stream and log redaction, and non-loopback server bind is in progress in pull request #6. It is not part of this tree yet.
+- **Breaking:** `sandbox_driver = "host"` and `--sandbox host` refuse to run until `[security] allow_host_sandbox = true` or `--dangerously-allow-host`. `POST /api/v1/tasks/run` needs `"allow_host": true` for the same case. A release build no longer falls through to an unacknowledged host for verification commands. The acknowledgement logs a warning.
+- **Breaking:** `GuardrailPolicy::default_enterprise()` also blocks `find -delete` / `find -exec`, `shutil.rmtree`, `os.remove`, `os.removedirs`, `os.unlink`, `chmod a=rwx`, and a `base64 -d` pipeline into a shell. Existing `pattern` strings still work, but matching is shell-aware: flags may be reordered or split, quotes and `${IFS}` are normalized, and a one-level base64 token is decoded. A configured phrase such as `curl http://169.254.169.254` still matches a longer URL. A raw substring inside another word, such as `xrm -rf`, does not match `rm -rf`.
+- **Breaking:** `agent-server` on a loopback address starts without `TUZYGENT_API_TOKEN` and disables authentication. A non-loopback bind, including the Docker image on `0.0.0.0`, exits unless that token is set or `--allow-unauthenticated-bind` / `TUZYGENT_ALLOW_UNAUTHENTICATED_BIND=true` is set. The override logs a warning.
+- **Breaking:** `TUZYGENT_API_TOKEN` is on the sandbox never-list, so it is not injected into bubblewrap or Docker even if it is added to `allowed_env_vars`.
+- **Breaking:** Known token shapes and configured secrets (`[security] redact_secrets` and environment values whose names look like credentials) are replaced with `«redacted N chars»` in process output, CLI streams, engine logs, and the WebSocket.
+- Threat model and private reporting are in `SECURITY.md`. Report issues through GitHub Security Advisories on `tuzyvn/tuzygent`. These defaults land in pull request #6.
 
 [Unreleased]: https://github.com/tuzyvn/tuzygent/commits/main

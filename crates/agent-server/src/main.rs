@@ -4,9 +4,9 @@ use std::sync::Arc;
 use agent_core::prelude::*;
 use anyhow::Context;
 use clap::Parser;
-use tracing::info;
+use tracing::{info, warn};
 
-use agent_server::{build_app, AppState, AuthState, ServerCli};
+use agent_server::{build_app, decide_listen, AppState, ServerCli};
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -18,16 +18,18 @@ async fn main() -> anyhow::Result<()> {
         .init();
 
     let cli = ServerCli::parse();
-    anyhow::ensure!(
-        !cli.api_token.trim().is_empty(),
-        "TUZYGENT_API_TOKEN must not be empty"
-    );
+    let decision = decide_listen(&cli.host, &cli.api_token, cli.allow_unauthenticated_bind)
+        .map_err(anyhow::Error::msg)?;
+    if let Some(warning) = decision.insecure_warning() {
+        warn!("{warning}");
+        eprintln!("WARNING: {warning}");
+    }
     let allowed_origins: Vec<axum::http::HeaderValue> = cli
         .allowed_origins
         .iter()
         .map(|origin| origin.parse())
         .collect::<Result<_, _>>()?;
-    let auth = AuthState::new(Arc::new(cli.api_token), allowed_origins);
+    let auth = decision.auth_state(allowed_origins);
 
     let addr: SocketAddr = format!("{}:{}", cli.host, cli.port).parse()?;
     let listener = tokio::net::TcpListener::bind(addr).await?;
@@ -50,8 +52,12 @@ async fn main() -> anyhow::Result<()> {
     let task_store = Arc::new(task_store);
     let engines_config =
         EnginesConfig::load_hierarchical(Some(std::path::Path::new(&cli.workspace)));
-    let sandbox_config = SandboxConfig::from_engines_config(&engines_config)
+    let mut sandbox_config = SandboxConfig::from_engines_config(&engines_config)
         .context("Invalid sandbox configuration")?;
+    if let Some(token) = &decision.token {
+        sandbox_config.redact_literals.push(token);
+    }
+    agent_engine::process::install_process_secrets(sandbox_config.redact_literals.snapshot());
     let task_service = Arc::new(
         agent_runtime::TaskService::new(task_store, &cli.workspace, 4, None, Some(sandbox_config))
             .with_bus(bus.clone()),

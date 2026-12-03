@@ -120,6 +120,14 @@ impl TaskVerifier<'_> {
                         executed_at: now,
                     };
                 }
+                if let Err(reason) = self.sandbox.ensure_host_execution_allowed() {
+                    return VerificationResult {
+                        passed: false,
+                        spec: spec.clone(),
+                        details: reason.to_string(),
+                        executed_at: now,
+                    };
+                }
                 let mut input = agent_engine::EngineInput::new(
                     command,
                     self.workspace_dir.to_string_lossy().as_ref(),
@@ -131,12 +139,16 @@ impl TaskVerifier<'_> {
                     self.sandbox.clone(),
                 )
                 .command_sandbox(self.workspace_dir);
-                match agent_engine::process::run_command(
-                    &input,
-                    "sh",
-                    &["-c".into(), command.clone()],
-                    &std::collections::HashMap::new(),
-                    None,
+                let secrets = self.sandbox.redact_literals.snapshot();
+                match agent_engine::process::scope_output_secrets(
+                    secrets,
+                    agent_engine::process::run_command(
+                        &input,
+                        "sh",
+                        &["-c".into(), command.clone()],
+                        &std::collections::HashMap::new(),
+                        None,
+                    ),
                 )
                 .await
                 {

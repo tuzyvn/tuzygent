@@ -68,6 +68,7 @@ async fn broadcast_socket(socket: WebSocket, state: AppState) {
                 Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
             };
             if let Ok(json_str) = serde_json::to_string(&event) {
+                let json_str = agent_engine::process::redact_stream_text(&json_str);
                 if sender.send(Message::Text(json_str.into())).await.is_err() {
                     break;
                 }

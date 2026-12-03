@@ -8,6 +8,7 @@ fn run_task_req_serde_shape_and_compatible_values() {
         engine: None,
         sandbox: None,
         persona_path: None,
+        allow_host: false,
     };
     assert_eq!(
         serde_json::to_value(&request).unwrap(),
@@ -30,6 +31,7 @@ fn run_task_req_serde_shape_and_compatible_values() {
     assert_eq!(decoded.engine, None);
     assert_eq!(decoded.sandbox, None);
     assert_eq!(decoded.persona_path, None);
+    assert!(!decoded.allow_host);
 }
 
 #[test]
@@ -102,6 +104,8 @@ async fn authenticated_task_delegates_to_codex_via_rest() -> Result<(), Box<dyn 
         [defaults]
         sandbox_driver = "host"
         timeout_seconds = 5
+        [security]
+        allow_host_sandbox = true
         [engines.codex]
         kind = "codex"
         binary_path = {:?}

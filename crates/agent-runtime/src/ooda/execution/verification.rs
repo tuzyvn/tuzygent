@@ -176,10 +176,7 @@ impl SubtaskExecutor {
             active_workdir,
             self.sandbox_config
                 .clone()
-                .unwrap_or_else(|| crate::sandbox::SandboxConfig {
-                    driver: crate::sandbox::SandboxDriverKind::detect_best_driver(),
-                    ..Default::default()
-                }),
+                .unwrap_or_else(crate::sandbox::SandboxConfig::from_detected_driver),
             self.guardrail.clone(),
         );
         execute_with_verifier(

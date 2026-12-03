@@ -17,10 +17,7 @@ impl<'a> TaskVerifier<'a> {
     pub fn new(workspace_dir: &'a Path) -> Self {
         Self {
             workspace_dir,
-            sandbox: crate::sandbox::SandboxConfig {
-                driver: crate::sandbox::SandboxDriverKind::detect_best_driver(),
-                ..Default::default()
-            },
+            sandbox: crate::sandbox::SandboxConfig::from_detected_driver(),
             guardrail: agent_domain::GuardrailPolicy::default_enterprise(),
         }
     }

@@ -67,9 +67,13 @@ impl ComputeEngine for GenericCliEngine {
             rendered_args.push(input.prompt_or_command.clone());
         }
 
+        let logged_args: Vec<String> = rendered_args
+            .iter()
+            .map(|arg| crate::process::redact_stream_text(arg))
+            .collect();
         info!(
             "🚀 Spawning Generic CLI [{}] -> {} {:?}",
-            self.name, self.binary_path, rendered_args
+            self.name, self.binary_path, logged_args
         );
 
         let output = crate::process::run_command(

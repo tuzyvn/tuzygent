@@ -529,6 +529,7 @@ async fn verifier_applies_sandbox_and_guardrail_to_commands() {
     let ws = unique_temp_dir();
     let sandbox = agent_runtime::SandboxConfig {
         driver: agent_runtime::SandboxDriverKind::Host,
+        allow_host_execution: true,
         ..Default::default()
     };
     let verifier = TaskVerifier::with_policy(&ws, sandbox, GuardrailPolicy::default_enterprise());

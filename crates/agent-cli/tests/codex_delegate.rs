@@ -20,6 +20,8 @@ fn run_command_delegates_to_configured_codex() {
         engine = "codex"
         sandbox_driver = "host"
         timeout_seconds = 5
+        [security]
+        allow_host_sandbox = true
         [engines.codex]
         kind = "codex"
         binary_path = {:?}

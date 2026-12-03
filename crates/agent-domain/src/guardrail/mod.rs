@@ -1,4 +1,5 @@
 mod benchmark;
+mod command_match;
 mod fault;
 mod policy;
 pub mod red_flag;

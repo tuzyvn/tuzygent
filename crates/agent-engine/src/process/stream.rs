@@ -80,10 +80,16 @@ pub async fn read_stream(
                 "process output line exceeds configured limit",
             ));
         }
+        let lossy = String::from_utf8_lossy(&chunk);
+        let presented = super::redact_stream::redact_stream_text(&lossy);
+        if presented != lossy {
+            chunk.clear();
+            chunk.extend_from_slice(presented.as_bytes());
+        }
         if let Some(cb) = &callback {
-            let chunk_ref = &chunk;
+            let presented_for_callback = presented;
             let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                cb(&String::from_utf8_lossy(chunk_ref));
+                cb(&presented_for_callback);
             }));
         }
         if output.len() + chunk.len() <= effective_max_bytes {

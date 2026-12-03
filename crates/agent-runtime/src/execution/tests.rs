@@ -83,6 +83,45 @@ async fn execution_applies_sandbox_and_output_limit() -> Result<(), Box<dyn std:
 }
 
 #[tokio::test]
+async fn host_sandbox_is_refused_until_explicitly_acknowledged(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let engine = Arc::new(RecordingEngine(Mutex::new(None)));
+    let refused = crate::sandbox::SandboxConfig {
+        driver: crate::sandbox::SandboxDriverKind::Host,
+        ..Default::default()
+    };
+    let service = ExecutionService::new("/tmp", Some(refused), None);
+    let error = service
+        .execute(engine.clone(), &EngineInput::new("echo hi", "/tmp"))
+        .await;
+    assert!(matches!(error, Err(EngineError::PolicyRejected(reason)) if reason.contains("host")));
+    assert!(engine
+        .0
+        .lock()
+        .map_err(|err| format!("Lock error: {err}"))?
+        .is_none());
+
+    let allowed = crate::sandbox::SandboxConfig {
+        driver: crate::sandbox::SandboxDriverKind::Host,
+        allow_host_execution: true,
+        ..Default::default()
+    };
+    let service = ExecutionService::new("/tmp", Some(allowed), None);
+    service
+        .execute(engine.clone(), &EngineInput::new("echo hi", "/tmp"))
+        .await?;
+    let guard = engine
+        .0
+        .lock()
+        .map_err(|err| format!("Lock error: {err}"))?;
+    let input = guard
+        .as_ref()
+        .ok_or("engine should run after acknowledgement")?;
+    assert!(input.command_sandbox.is_none());
+    Ok(())
+}
+
+#[tokio::test]
 async fn policy_rejects_before_engine_is_called() -> Result<(), Box<dyn std::error::Error>> {
     let engine = Arc::new(RecordingEngine(Mutex::new(None)));
     let service = ExecutionService::new("/tmp", None, None);

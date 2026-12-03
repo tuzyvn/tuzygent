@@ -56,7 +56,7 @@ Chạy một mục tiêu qua sandbox đã cấu hình (trong repo này là bubbl
 
 Thiếu `bwrap` thì lệnh `run` với driver `bubblewrap` thất bại. Có image `tuzygent-engine:latest` thì dùng `--sandbox docker`.
 
-Daemon bắt buộc token không rỗng. Đặt token trước khi khởi động, và chỉ bind loopback khi chạy trên máy dev:
+Đặt token trước khi khởi động, và chỉ bind loopback khi chạy trên máy dev:
 
 ```bash
 export TUZYGENT_API_TOKEN="$(openssl rand -hex 32)"
@@ -69,10 +69,9 @@ curl -fsS -H "Authorization: Bearer $TUZYGENT_API_TOKEN" \
 
 `--api-token` nhận cùng giá trị với biến `TUZYGENT_API_TOKEN`. Một workspace chỉ có một daemon (khóa `storage/daemon.lock`).
 
-Cùng các lệnh này vẫn chạy sau khi [PR #6](https://github.com/tuzyvn/tuzygent/pull/6) được merge. PR đó đổi mặc định bảo mật:
+Loopback không có token thì API mở và không yêu cầu bearer. Bind khác loopback mà không có `TUZYGENT_API_TOKEN` thì process thoát, trừ `--allow-unauthenticated-bind` hoặc `TUZYGENT_ALLOW_UNAUTHENTICATED_BIND=true`. Image trong `Dockerfile` lắng nghe `0.0.0.0`, nên container vẫn cần token.
 
-- Bind khác loopback mà không có `TUZYGENT_API_TOKEN` thì process thoát, trừ `--allow-unauthenticated-bind` hoặc `TUZYGENT_ALLOW_UNAUTHENTICATED_BIND=true`. Image trong `Dockerfile` lắng nghe `0.0.0.0`, nên container vẫn cần token.
-- `--sandbox host` và `sandbox_driver = "host"` cần `--dangerously-allow-host` hoặc `[security] allow_host_sandbox = true`. Hai cờ này chưa có trên `main` hiện tại.
+`--sandbox host` và `sandbox_driver = "host"` cần `--dangerously-allow-host` hoặc `[security] allow_host_sandbox = true`. Cả hai đều ghi cảnh báo vì lệnh của agent chạy thẳng trên máy.
 
 Quickstart luôn đặt token, bind `127.0.0.1`, và dùng bubblewrap hoặc docker.
 
@@ -93,8 +92,7 @@ Quickstart luôn đặt token, bind `127.0.0.1`, và dùng bubblewrap hoặc doc
 | [docs/backlog/DEFERRED.md](docs/backlog/DEFERRED.md) | P2 còn chặn |
 | [CHANGELOG.md](CHANGELOG.md) | Các thay đổi đã merge trên `main` |
 | [RELEASING.md](RELEASING.md) | Semver và cách cắt bản |
-
-[SECURITY.md](SECURITY.md) (mô hình đe doạ và cách báo cáo) đang được thêm trong [PR #6](https://github.com/tuzyvn/tuzygent/pull/6).
+| [SECURITY.md](SECURITY.md) | Mô hình đe doạ và cách báo cáo lỗ hổng |
 
 CI trên `main` chạy bốn job với toolchain stable: `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --locked`, và harness (`python3 harness/test_backlog_format.py`, `python3 harness/test_version_policy.py`).
 
@@ -306,6 +304,10 @@ sandbox_driver = "bubblewrap" # bubblewrap | docker | host
 sandbox_image = "tuzygent-engine:latest"
 
 [security]
+# Host không có cô lập. Bật một trong hai khi cố ý dùng sandbox_driver = "host":
+# allow_host_sandbox = true
+# và trên CLI: --dangerously-allow-host
+# redact_secrets = ["literal-that-must-not-appear-in-logs"]
 allowed_env_vars = [
     "CODEX_API_KEY",
     "CODEX_BIN",
@@ -346,13 +348,15 @@ output_parser = "raw"
 
 `[engines.<tên>]` còn nhận `model` và `env`. `run` và `POST /api/v1/tasks/run` dùng driver đã cấu hình cho planner và remediation. Tên engine không có trong cấu hình thì lệnh trả lỗi.
 
-`./scripts/bootstrap.sh` dò binary trong `PATH` và mise, rồi ghi `~/.tuzygent/engines.toml`. Script chọn `sandbox_driver = "host"` khi máy không có `bwrap`. Trên `main` hiện tại driver đó chạy thẳng trên máy. Sau PR #6, cấu hình host đó cần xác nhận tường minh.
+`./scripts/bootstrap.sh` dò binary trong `PATH` và mise, rồi ghi `~/.tuzygent/engines.toml`. Script chọn `sandbox_driver = "host"` khi máy không có `bwrap`. File đó không tự bật `allow_host_sandbox`, nên `run` với driver host cần `--dangerously-allow-host` hoặc thêm `[security] allow_host_sandbox = true`.
 
 ---
 
 ## Docker
 
-`docker-compose.yml` build `Dockerfile`, publish `127.0.0.1:8080`, và bắt buộc `TUZYGENT_API_TOKEN` đã có giá trị. Service trong file compose tên `agent-core-daemon`. Process trong image lắng nghe `0.0.0.0:8080`.
+`docker-compose.yml` build `Dockerfile`, publish `127.0.0.1:8080`, và bắt buộc `TUZYGENT_API_TOKEN` đã có giá trị. Service trong file compose tên `agent-core-daemon`. Process trong image lắng nghe `0.0.0.0:8080`, nên container không có token sẽ thoát. Lối tắt có chủ đích là `TUZYGENT_ALLOW_UNAUTHENTICATED_BIND=true`.
+
+Mặc định binary lắng nghe `127.0.0.1`. Không có token thì API trên loopback mở và không yêu cầu bearer. Bind địa chỉ không phải loopback mà thiếu `TUZYGENT_API_TOKEN` hoặc `--api-token` thì process thoát, trừ `--allow-unauthenticated-bind`. `/health` công khai. Khi có token, mọi REST API và WebSocket còn lại đều cần token.
 
 ```bash
 export TUZYGENT_API_TOKEN="$(openssl rand -hex 32)"
@@ -360,7 +364,17 @@ docker compose up --build -d
 curl -fsS http://127.0.0.1:8080/health
 ```
 
+Đặt `TUZYGENT_ALLOWED_ORIGINS=https://dashboard.example` nếu trình duyệt cần truy cập API. Nhiều origin phân cách bằng dấu phẩy; không dùng wildcard. WebSocket trong trình duyệt truyền token qua subprotocol (không đặt token trong URL):
+
+```javascript
+const socket = new WebSocket("wss://api.example/api/v1/ws", ["tuzygent", apiToken]);
+```
+
+Khi truy cập qua mạng, đặt server sau reverse proxy có HTTPS/WSS.
+
 Image daemon có `agent-ctl` và `agent-server`. Image này không chứa CLI của từng model. Sandbox Docker dùng image riêng, mặc định `tuzygent-engine:latest`, và cần image đó có sẵn locally thì bước dò driver mới chọn Docker. Container sandbox được đặt tên `tuzygent-<uuid>` và gỡ khi lần chạy kết thúc.
+
+`defaults.sandbox_driver` và `--sandbox` bọc planner lẫn remediation. Driver lỗi thì lệnh trả lỗi, không chuyển sang host. `host` chỉ chạy khi có `--dangerously-allow-host` hoặc `[security] allow_host_sandbox = true`; cả hai đều ghi cảnh báo vì lệnh của agent chạy thẳng trên máy.
 
 ```toml
 [defaults]

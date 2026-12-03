@@ -12,6 +12,8 @@ pub struct AuthState {
     pub allowed_origins: Vec<HeaderValue>,
     pub fault_policy: Arc<Mutex<AuthFaultPolicy>>,
     pub cache: Option<Arc<ShardedAuthCache>>,
+    /// When set, the listener is intentionally unauthenticated (loopback, or an explicit override).
+    pub disabled: bool,
 }
 
 impl AuthState {
@@ -22,7 +24,15 @@ impl AuthState {
             allowed_origins,
             fault_policy: Arc::new(Mutex::new(AuthFaultPolicy::none())),
             cache: None,
+            disabled: false,
         }
+    }
+
+    /// Accept requests without a bearer token. Used only after the bind policy allows it.
+    pub fn anonymous(allowed_origins: Vec<HeaderValue>) -> Self {
+        let mut state = Self::new(Arc::new(String::new()), allowed_origins);
+        state.disabled = true;
+        state
     }
 
     pub fn with_fault_policy(mut self, policy: AuthFaultPolicy) -> Self {

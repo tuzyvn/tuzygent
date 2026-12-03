@@ -112,6 +112,12 @@ impl EnginesConfig {
         if !other.security.mount_credentials.is_empty() {
             self.security.mount_credentials = other.security.mount_credentials;
         }
+        if other.security.allow_host_sandbox {
+            self.security.allow_host_sandbox = true;
+        }
+        if !other.security.redact_secrets.is_empty() {
+            self.security.redact_secrets = other.security.redact_secrets;
+        }
 
         for (k, v) in other.engines {
             self.engines.insert(k, v);

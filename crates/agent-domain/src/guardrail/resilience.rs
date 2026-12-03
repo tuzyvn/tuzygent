@@ -162,18 +162,7 @@ impl ResilientGuardrailEvaluator {
 
     fn check_safety_internal(&mut self, command: &str) -> Result<(), String> {
         self.ensure_compiled();
-        let normalized = normalize_command_str(command);
-        for rule in &self.compiled_rules {
-            for pattern in &rule.patterns {
-                if !pattern.is_empty() && normalized.contains(pattern) {
-                    return Err(format!(
-                        "RED_LINE_BLOCKED: Command violates policy '{}' (Severity: {:?})",
-                        rule.description, rule.severity
-                    ));
-                }
-            }
-        }
-        Ok(())
+        self.policy.check_command_safety(command)
     }
 
     pub fn check_command_safety(&mut self, command: &str) -> Result<(), GuardrailError> {

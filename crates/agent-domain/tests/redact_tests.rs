@@ -1,5 +1,6 @@
 use agent_domain::{
-    holds_credential, is_secret_key_name, mask_secret, redact_json_value, redact_secrets_in_text,
+    holds_credential, is_secret_key_name, mask_secret, redact_configured_secrets,
+    redact_json_value, redact_secrets_in_text, RedactLiterals,
 };
 use serde_json::json;
 
@@ -89,4 +90,25 @@ fn redact_json_value_masks_secret_keys_and_name_value_pairs() {
     assert_eq!(redacted["env"][0]["value"], "«redacted 13 chars»");
     assert_eq!(redacted["env"][1]["value"], "hello world");
     assert_eq!(redact_json_value(&redacted), redacted);
+}
+
+#[test]
+fn configured_literals_are_masked_without_appearing_in_debug_and_are_idempotent() {
+    let mut literals = RedactLiterals::new(["short", "workspace-secret-value"]);
+    literals.push("workspace-secret-value");
+    literals.push("another-configured-secret");
+    let debug = format!("{literals:?}");
+    assert!(!debug.contains("workspace-secret-value"));
+    assert!(debug.contains("2 configured"));
+
+    let text = "token=workspace-secret-value and another-configured-secret stays nearby";
+    let once = redact_configured_secrets(text, literals.values());
+    assert!(!once.contains("workspace-secret-value"));
+    assert!(!once.contains("another-configured-secret"));
+    assert!(once.contains("«redacted "));
+    assert_eq!(redact_configured_secrets(&once, literals.values()), once);
+    assert_eq!(
+        redact_configured_secrets("short is visible", &["short".to_string()]),
+        "short is visible"
+    );
 }
