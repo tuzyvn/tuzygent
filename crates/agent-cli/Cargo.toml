@@ -4,6 +4,10 @@ version.workspace = true
 edition.workspace = true
 authors.workspace = true
 license.workspace = true
+repository.workspace = true
+description = "Command-line tool for administering the Tuzygent agent platform"
+keywords.workspace = true
+categories.workspace = true
 
 [lints]
 workspace = true

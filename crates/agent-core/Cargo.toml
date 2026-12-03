@@ -4,7 +4,10 @@ version.workspace = true
 edition.workspace = true
 authors.workspace = true
 license.workspace = true
+repository.workspace = true
 description = "Autonomous Multi-Agent Platform SDK in Rust"
+keywords.workspace = true
+categories.workspace = true
 
 [lints]
 workspace = true
