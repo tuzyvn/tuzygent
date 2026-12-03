@@ -16,6 +16,14 @@ pub struct RunTaskReq {
     pub engine: Option<String>,
     pub sandbox: Option<String>,
     pub persona_path: Option<String>,
+    /// Required when `sandbox` is `host` and the workspace config has not set
+    /// `allow_host_sandbox`. Omitted from JSON when false so older clients stay compatible.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub allow_host: bool,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 #[derive(Debug, Deserialize)]
@@ -62,6 +70,10 @@ pub async fn run_task_handler(
         if let Some(driver) = &payload.sandbox {
             config.driver = SandboxDriverKind::parse(driver)?;
         }
+        if payload.allow_host {
+            config.allow_host_execution = true;
+        }
+        config.ensure_host_execution_allowed()?;
         Ok(config)
     })();
     let sandbox_cfg = match sandbox_cfg {

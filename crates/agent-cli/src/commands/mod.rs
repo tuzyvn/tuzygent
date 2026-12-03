@@ -42,6 +42,7 @@ pub async fn run_command(cli: Cli) -> anyhow::Result<()> {
             persona_path,
             timeout,
             auto_approve,
+            dangerously_allow_host,
         } => {
             run::handle(run::RunArgs {
                 agent_id,
@@ -52,6 +53,7 @@ pub async fn run_command(cli: Cli) -> anyhow::Result<()> {
                 persona_path,
                 timeout,
                 auto_approve,
+                dangerously_allow_host,
             })
             .await?
         }

@@ -1,11 +1,13 @@
 pub mod defaults;
 pub mod engines;
 pub mod loader;
+pub mod secrets;
 pub mod security;
 
 pub use defaults::*;
 pub use engines::*;
 pub use loader::*;
+pub use secrets::{configured_secret_literals, secret_literals_from};
 pub use security::*;
 
 #[cfg(test)]
@@ -63,6 +65,7 @@ mod tests {
                 target: "/run/credentials.json".into(),
                 readonly: true,
             }],
+            ..SecurityConfig::default()
         };
 
         let serialized = serde_json::to_value(&config).expect("Must serialize security config");
@@ -144,6 +147,31 @@ mod tests {
         assert!(config.security.allowed_env_vars.is_empty());
         assert!(config.security.mount_credentials.is_empty());
         Ok(())
+    }
+
+    #[test]
+    fn host_acknowledgement_and_redact_secrets_deserialize_from_toml() {
+        let parsed: EnginesConfig = toml::from_str(
+            r#"
+            [defaults]
+            sandbox_driver = "host"
+
+            [security]
+            allow_host_sandbox = true
+            redact_secrets = ["configured-workspace-secret"]
+            "#,
+        )
+        .expect("security opt-in should deserialize");
+        assert_eq!(parsed.defaults.sandbox_driver, "host");
+        assert!(parsed.security.allow_host_sandbox);
+        assert_eq!(
+            parsed.security.redact_secrets,
+            vec!["configured-workspace-secret".to_string()]
+        );
+        let absent: EnginesConfig = toml::from_str("[defaults]\nengine = \"codex\"\n")
+            .expect("omitted security flags stay at their defaults");
+        assert!(!absent.security.allow_host_sandbox);
+        assert!(absent.security.redact_secrets.is_empty());
     }
 
     #[test]

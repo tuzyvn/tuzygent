@@ -18,6 +18,9 @@ fn create_test_state() -> Result<AppState, Box<dyn std::error::Error>> {
         r#"
 [defaults]
 sandbox_driver = "host"
+
+[security]
+allow_host_sandbox = true
 "#,
     )?;
     let vault = Arc::new(agent_engine::AccountVault::new_with_dir(

@@ -1,5 +1,8 @@
+mod literals;
 mod patterns;
 mod prefixes;
+
+pub use literals::{redact_configured_secrets, RedactLiterals};
 
 use serde_json::{Map, Value};
 
@@ -43,7 +46,7 @@ pub fn mask_secret(value: &str) -> String {
     format!("«redacted {} chars»", value.chars().count())
 }
 
-fn is_redaction_marker(value: &str) -> bool {
+pub(super) fn is_redaction_marker(value: &str) -> bool {
     let Some(rest) = value.strip_prefix("«redacted ") else {
         return false;
     };

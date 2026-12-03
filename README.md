@@ -231,6 +231,8 @@ timeout_seconds = 180
 sandbox_driver = "bubblewrap" # "bubblewrap" (Linux native), "docker", "host"
 
 [security]
+# Bắt buộc khi sandbox_driver = "host": allow_host_sandbox = true
+# redact_secrets = ["literal-that-must-not-appear-in-logs"]
 allowed_env_vars = ["ANTHROPIC_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY", "ANTIGRAVITY_API_KEY"]
 mount_credentials = [
     { source = "~/.gemini", target = "/root/.gemini", readonly = true },
@@ -264,8 +266,11 @@ docker run -d -p 127.0.0.1:8080:8080 -e TUZYGENT_API_TOKEN --name agent-core-dae
 
 ## Vận hành an toàn
 
-Server yêu cầu `TUZYGENT_API_TOKEN` hoặc `--api-token` và mặc định chỉ lắng nghe
-`127.0.0.1`. `/health` công khai; mọi REST API và WebSocket còn lại đều cần token.
+Mặc định server lắng nghe `127.0.0.1`. Không có token thì API trên loopback mở
+và không yêu cầu bearer. Bind địa chỉ không phải loopback (kể cả `0.0.0.0` trong
+Docker) bị từ chối nếu thiếu `TUZYGENT_API_TOKEN` / `--api-token`, trừ khi đặt
+`--allow-unauthenticated-bind` hoặc `TUZYGENT_ALLOW_UNAUTHENTICATED_BIND=true`.
+`/health` công khai. Khi có token, mọi REST API và WebSocket còn lại đều cần token.
 Ví dụ khởi động:
 
 ```bash
@@ -287,7 +292,9 @@ cũng yêu cầu biến `TUZYGENT_API_TOKEN` trước khi khởi động.
 
 `defaults.sandbox_driver` và lựa chọn `--sandbox` thực sự bọc mọi lần chạy CLI
 trong OODA, bao gồm planner và remediation. Driver lỗi sẽ trả lỗi, không chuyển
-sang host. Chỉ chọn `host` khi chủ động muốn chạy trực tiếp. Bubblewrap chỉ mount
+sang host. `host` chỉ chạy khi có `--dangerously-allow-host` hoặc
+`[security] allow_host_sandbox = true`; cả hai đều ghi cảnh báo vì lệnh của agent
+chạy thẳng trên máy. Bubblewrap chỉ mount
 workspace, runtime hệ thống và các credential đã khai báo; không mount toàn bộ
 home của host. Các executable ngoài đường dẫn hệ thống có thể cần runtime được
 cài trong `/usr` hoặc một Docker image chứa đầy đủ CLI và dependency.

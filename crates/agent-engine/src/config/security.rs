@@ -10,12 +10,23 @@ pub struct CredentialMount {
     pub readonly: bool,
 }
 
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SecurityConfig {
     #[serde(default)]
     pub allowed_env_vars: Vec<String>,
     #[serde(default)]
     pub mount_credentials: Vec<CredentialMount>,
+    /// Explicit acknowledgement that `sandbox_driver = "host"` may run agent commands
+    /// on this machine with no isolation.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub allow_host_sandbox: bool,
+    /// Extra literal secrets to mask in logs and streamed output.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub redact_secrets: Vec<String>,
 }
 
 impl Default for SecurityConfig {
@@ -47,6 +58,8 @@ impl Default for SecurityConfig {
                     readonly: true,
                 },
             ],
+            allow_host_sandbox: false,
+            redact_secrets: Vec::new(),
         }
     }
 }

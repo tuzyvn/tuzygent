@@ -94,10 +94,23 @@ async fn test_verify_all_preserves_spec_order_in_results() {
     );
 }
 
+fn acknowledged_host_verifier(dir: &std::path::Path) -> TaskVerifier<'_> {
+    let sandbox = crate::sandbox::SandboxConfig {
+        driver: crate::sandbox::SandboxDriverKind::Host,
+        allow_host_execution: true,
+        ..Default::default()
+    };
+    TaskVerifier::with_policy(
+        dir,
+        sandbox,
+        agent_domain::GuardrailPolicy::default_enterprise(),
+    )
+}
+
 #[tokio::test]
 async fn test_verify_command_spec_failure_handled_gracefully() {
     let temp_dir = std::env::temp_dir();
-    let verifier = TaskVerifier::new(&temp_dir);
+    let verifier = acknowledged_host_verifier(&temp_dir);
     let spec = VerificationSpec::Command {
         command: "exit 42".to_string(),
         expected_exit_code: 0,
@@ -110,7 +123,7 @@ async fn test_verify_command_spec_failure_handled_gracefully() {
 #[tokio::test]
 async fn test_verify_command_nonexistent_handled_gracefully() {
     let temp_dir = std::env::temp_dir();
-    let verifier = TaskVerifier::new(&temp_dir);
+    let verifier = acknowledged_host_verifier(&temp_dir);
     let spec = VerificationSpec::Command {
         command: "non_existent_binary_xyz_12345".to_string(),
         expected_exit_code: 0,

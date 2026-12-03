@@ -81,6 +81,7 @@ async fn remediation_retries_original_for_exit_and_transport_failures() {
             });
             let sandbox = SandboxConfig {
                 driver: SandboxDriverKind::Host,
+                allow_host_execution: true,
                 ..Default::default()
             };
             let ooda = AutonomousOodaLoop::new(
@@ -326,6 +327,7 @@ fn codex_workspace() -> Workspace {
         sandbox_driver = "host"
         timeout_seconds = 5
         [security]
+        allow_host_sandbox = true
         allowed_env_vars = []
         mount_credentials = []
         [engines.codex]

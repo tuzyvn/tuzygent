@@ -6,6 +6,13 @@ use axum::Router;
 use crate::{build_app, AppState, AuthState};
 
 pub fn app() -> Result<Router, Box<dyn std::error::Error>> {
+    app_with_auth(AuthState::new(
+        Arc::new("test-secret".into()),
+        vec!["https://dashboard.example".parse()?],
+    ))
+}
+
+pub fn app_with_auth(auth: AuthState) -> Result<Router, Box<dyn std::error::Error>> {
     let bus = InterAgentBus::new(16);
     let temp_vault =
         std::env::temp_dir().join(format!("test_vault_{}", uuid::Uuid::new_v4().simple()));
@@ -22,9 +29,6 @@ pub fn app() -> Result<Router, Box<dyn std::error::Error>> {
             task_service,
             metrics: Arc::new(crate::metrics::ResilientMetricsService::default()),
         },
-        AuthState::new(
-            Arc::new("test-secret".into()),
-            vec!["https://dashboard.example".parse()?],
-        ),
+        auth,
     ))
 }

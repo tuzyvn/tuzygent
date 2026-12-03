@@ -349,6 +349,9 @@ pub enum Commands {
         /// Automatically approve custom/unspecified verification if execution succeeds with exit code 0
         #[arg(long, default_value_t = true)]
         auto_approve: bool,
+        /// Acknowledge that `--sandbox host` runs agent commands on this machine with no isolation.
+        #[arg(long)]
+        dangerously_allow_host: bool,
     },
     /// List, inspect or test configured AI CLI engines
     Engines {
@@ -655,6 +658,7 @@ mod tests {
                 persona_path: None,
                 timeout: None,
                 auto_approve: true,
+                dangerously_allow_host: false,
             },
         };
         assert!(empty_run.validate().is_err());
@@ -670,6 +674,7 @@ mod tests {
                 persona_path: None,
                 timeout: None,
                 auto_approve: true,
+                dangerously_allow_host: false,
             },
         };
         assert!(valid_run.validate().is_ok());

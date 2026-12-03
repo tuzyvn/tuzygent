@@ -51,7 +51,12 @@ impl ComputeEngine for CountingMockEngine {
 
 fn build_test_service() -> TaskService {
     let store = Arc::new(SqliteTaskStore::memory().expect("in-memory sqlite store"));
-    TaskService::new(store, "/tmp", 2, None, None)
+    let sandbox = crate::sandbox::SandboxConfig {
+        driver: crate::sandbox::SandboxDriverKind::Host,
+        allow_host_execution: true,
+        ..Default::default()
+    };
+    TaskService::new(store, "/tmp", 2, None, Some(sandbox))
 }
 
 struct BlockingMockEngine {

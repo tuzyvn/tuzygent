@@ -26,4 +26,7 @@ COPY --from=builder /app/target/release/agent-server /usr/local/bin/agent-server
 
 EXPOSE 8080
 
+# The process listens on every interface so published ports work. It refuses to
+# start unless TUZYGENT_API_TOKEN is set. Opt out only for a trusted network
+# with TUZYGENT_ALLOW_UNAUTHENTICATED_BIND=true.
 CMD ["agent-server", "--host", "0.0.0.0", "--port", "8080", "--workspace", "/app/data"]

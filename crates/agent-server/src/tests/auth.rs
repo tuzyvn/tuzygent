@@ -1,7 +1,8 @@
 use axum::{body::Body, http::Request, http::StatusCode};
 use tower::ServiceExt;
 
-use super::common::app;
+use super::common::{app, app_with_auth};
+use crate::AuthState;
 
 #[tokio::test]
 async fn health_is_public_and_every_api_route_requires_auth(
@@ -74,6 +75,20 @@ async fn token_and_origin_are_checked_independently() -> Result<(), Box<dyn std:
             expected
         );
     }
+    Ok(())
+}
+
+#[tokio::test]
+async fn anonymous_auth_allows_api_routes_without_a_bearer_token(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let response = app_with_auth(AuthState::anonymous(vec![]))?
+        .oneshot(
+            Request::builder()
+                .uri("/api/v1/agents")
+                .body(Body::empty())?,
+        )
+        .await?;
+    assert_eq!(response.status(), StatusCode::OK);
     Ok(())
 }
 

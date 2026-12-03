@@ -1,4 +1,5 @@
 use crate::audit_ledger::{AuditEventType, AuditLedger};
+use crate::guardrail::command_match::command_matches_pattern;
 use crate::guardrail::fault::{GuardrailError, GuardrailFault};
 use serde::{Deserialize, Serialize};
 
@@ -77,9 +78,27 @@ impl GuardrailPolicy {
                     requires_human_approval: true,
                 },
                 RedLineRule {
-                    pattern: "chmod 777|chmod 0777|chmod a+rwx|chown root".to_string(),
+                    pattern: "chmod 777|chmod 0777|chmod a+rwx|chmod a=rwx|chown root".to_string(),
                     description: "Insecure permission changes".to_string(),
                     severity: ActionSeverity::HighImpact,
+                    requires_human_approval: true,
+                },
+                RedLineRule {
+                    pattern: "find -delete|find -exec".to_string(),
+                    description: "Filesystem deletion through find".to_string(),
+                    severity: ActionSeverity::Destructive,
+                    requires_human_approval: true,
+                },
+                RedLineRule {
+                    pattern: "shutil.rmtree|os.remove|os.removedirs|os.unlink".to_string(),
+                    description: "Programmatic filesystem deletion".to_string(),
+                    severity: ActionSeverity::Destructive,
+                    requires_human_approval: true,
+                },
+                RedLineRule {
+                    pattern: "struct:decode-to-shell".to_string(),
+                    description: "Decoded payload piped into a shell".to_string(),
+                    severity: ActionSeverity::Destructive,
                     requires_human_approval: true,
                 },
             ],
@@ -107,13 +126,8 @@ impl GuardrailPolicy {
     }
 
     pub fn check_command_safety(&self, command: &str) -> Result<(), String> {
-        let normalized = normalize_command_str(command);
         for rule in &self.red_lines {
-            let matched = rule.pattern.split('|').any(|pattern| {
-                let clean_pattern = normalize_command_str(pattern);
-                !clean_pattern.is_empty() && normalized.contains(&clean_pattern)
-            });
-            if matched {
+            if command_matches_pattern(command, &rule.pattern) {
                 return Err(format!(
                     "RED_LINE_BLOCKED: Command violates policy '{}' (Severity: {:?})",
                     rule.description, rule.severity

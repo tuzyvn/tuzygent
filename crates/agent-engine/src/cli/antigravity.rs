@@ -163,7 +163,10 @@ impl ComputeEngine for AntigravityEngine {
                         if let Some(step) = event.step_update {
                             if !step.text_delta.is_empty() {
                                 accumulated_text.push_str(&step.text_delta);
-                                debug!("agy text delta: {}", step.text_delta);
+                                debug!(
+                                    "agy text delta: {}",
+                                    crate::process::redact_stream_text(&step.text_delta)
+                                );
                             }
                             if let Some(u) = step.usage {
                                 total_usage.input_tokens = u.input_tokens;

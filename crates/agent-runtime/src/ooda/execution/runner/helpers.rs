@@ -14,8 +14,8 @@ pub fn publish_subtask_executing(bus: Option<&InterAgentBus>, task_id: &str, sub
             serde_json::json!({
                 "task_id": task_id,
                 "subtask_id": subtask.id,
-                "title": subtask.title,
-                "command": subtask.command_or_prompt,
+                "title": agent_engine::process::redact_stream_text(&subtask.title),
+                "command": agent_engine::process::redact_stream_text(&subtask.command_or_prompt),
             }),
         ));
     }
@@ -40,7 +40,7 @@ pub fn build_engine_input(
                 serde_json::json!({
                     "task_id": task_id_str,
                     "subtask_id": subtask_id_str,
-                    "delta": chunk,
+                    "delta": agent_engine::process::redact_stream_text(chunk),
                 }),
             );
             let _ = bus_clone.publish(evt);

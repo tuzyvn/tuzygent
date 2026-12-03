@@ -13,6 +13,7 @@ use tower_http::cors::CorsLayer;
 use tower_http::trace::TraceLayer;
 
 pub mod auth;
+pub mod bind_policy;
 pub mod dashboard_html;
 pub mod gateway;
 pub mod handlers;
@@ -25,6 +26,7 @@ pub use auth::{
     AuthErrorTier, AuthFallbackStrategy, AuthFault, AuthFaultPolicy, AuthState,
     ConcurrentAuthCache, ResilientAuthValidator, ShardedAuthCache, ShardedResilientAuthValidator,
 };
+pub use bind_policy::{decide_listen, is_loopback_host, ListenDecision};
 pub use dashboard_html::{
     simulate_dashboard_fault, ConcurrentDashboardCache, DashboardAsset, DashboardAssetRegistry,
     DashboardBenchmarkHarness, DashboardBenchmarkStats, DashboardCacheEntry, DashboardCacheStats,

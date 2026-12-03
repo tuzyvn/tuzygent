@@ -1,4 +1,6 @@
-use agent_domain::{AgentId, GuardrailPolicy, Priority, Task, TaskStatus};
+use agent_domain::{
+    redact_configured_secrets, AgentId, GuardrailPolicy, Priority, Task, TaskStatus,
+};
 use agent_engine::config::EnginesConfig;
 use agent_memory::{DurableMemoryStore, PersonaLoader, ScratchpadManager};
 use agent_runtime::{AutonomousOodaLoop, InterAgentBus, SandboxConfig, SandboxDriverKind};
@@ -14,6 +16,7 @@ pub struct RunArgs {
     pub persona_path: Option<String>,
     pub timeout: Option<u64>,
     pub auto_approve: bool,
+    pub dangerously_allow_host: bool,
 }
 
 pub async fn handle(args: RunArgs) -> anyhow::Result<()> {
@@ -26,6 +29,7 @@ pub async fn handle(args: RunArgs) -> anyhow::Result<()> {
         persona_path,
         timeout,
         auto_approve,
+        dangerously_allow_host,
     } = args;
 
     println!("🚀 Dispatching goal to Agent [{}]: {}", agent_id, goal);
@@ -54,11 +58,16 @@ pub async fn handle(args: RunArgs) -> anyhow::Result<()> {
     if let Some(ref driver) = sandbox {
         sandbox_cfg.driver = SandboxDriverKind::parse(driver)?;
     }
+    if dangerously_allow_host {
+        sandbox_cfg.allow_host_execution = true;
+    }
+    sandbox_cfg.ensure_host_execution_allowed()?;
 
     println!("🛡️  Active Sandbox Driver: {}", sandbox_cfg.driver);
 
     let cli_bus = InterAgentBus::new(200);
     let mut cli_rx = cli_bus.subscribe();
+    let stream_secrets = sandbox_cfg.redact_literals.snapshot();
 
     // Background streaming printer for live terminal updates
     let stream_printer = tokio::spawn(async move {
@@ -66,18 +75,21 @@ pub async fn handle(args: RunArgs) -> anyhow::Result<()> {
             match evt.event_type.as_str() {
                 "task.subtask_executing" => {
                     if let Some(title) = evt.payload.get("title").and_then(|t| t.as_str()) {
-                        println!("\n🔹 [Executing Step]: {}", title);
+                        let title = redact_configured_secrets(title, &stream_secrets);
+                        println!("\n🔹 [Executing Step]: {title}");
                     }
                 }
                 "task.stream_delta" => {
                     if let Some(delta) = evt.payload.get("delta").and_then(|d| d.as_str()) {
-                        print!("{}", delta);
+                        let delta = redact_configured_secrets(delta, &stream_secrets);
+                        print!("{delta}");
                         let _ = std::io::stdout().flush();
                     }
                 }
                 "task.git_diff" => {
                     if let Some(diff) = evt.payload.get("diff").and_then(|d| d.as_str()) {
-                        println!("\n📊 [Code Diff Detected]:\n{}", diff);
+                        let diff = redact_configured_secrets(diff, &stream_secrets);
+                        println!("\n📊 [Code Diff Detected]:\n{diff}");
                     }
                 }
                 _ => {}

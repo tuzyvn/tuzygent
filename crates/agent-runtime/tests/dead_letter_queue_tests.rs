@@ -6,6 +6,14 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
+fn acknowledged_host() -> agent_runtime::SandboxConfig {
+    agent_runtime::SandboxConfig {
+        driver: agent_runtime::SandboxDriverKind::Host,
+        allow_host_execution: true,
+        ..Default::default()
+    }
+}
+
 fn unique_temp_dir() -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!("dlq_test_{}", uuid::Uuid::new_v4()));
     let _ = std::fs::create_dir_all(&dir);
@@ -84,7 +92,8 @@ async fn test_poison_task_isolated_to_dead_letter_queue_after_repeated_failures(
     });
 
     // Configure service with poison threshold = 2
-    let service = TaskService::new(store.clone(), &ws, 2, None, None).with_poison_threshold(2);
+    let service = TaskService::new(store.clone(), &ws, 2, None, Some(acknowledged_host()))
+        .with_poison_threshold(2);
     assert_eq!(service.poison_threshold(), 2);
 
     let task_id = service
@@ -147,7 +156,8 @@ async fn test_dead_letter_queue_isolation_unblocks_remaining_queue() {
     let success_engine = Arc::new(MockSuccessEngine);
 
     // Single concurrency queue with poison_threshold = 1 (immediate quarantine on poison failure)
-    let service = TaskService::new(store.clone(), &ws, 1, None, None).with_poison_threshold(1);
+    let service = TaskService::new(store.clone(), &ws, 1, None, Some(acknowledged_host()))
+        .with_poison_threshold(1);
 
     let poison_id = service
         .submit_task("Poison Pill", "Panics immediately", Priority::High)
@@ -206,7 +216,7 @@ async fn test_dead_letter_queue_isolation_unblocks_remaining_queue() {
 async fn test_dead_letter_queue_query_and_release_lifecycle() {
     let ws = unique_temp_dir();
     let store = Arc::new(SqliteTaskStore::new(&ws).unwrap());
-    let service = TaskService::new(store.clone(), &ws, 2, None, None);
+    let service = TaskService::new(store.clone(), &ws, 2, None, Some(acknowledged_host()));
 
     let t1 = service
         .submit_task("Task 1", "Goal 1", Priority::Normal)
@@ -270,7 +280,7 @@ async fn test_dead_letter_queue_query_and_release_lifecycle() {
 async fn test_batch_release_all_quarantined() {
     let ws = unique_temp_dir();
     let store = Arc::new(SqliteTaskStore::new(&ws).unwrap());
-    let service = TaskService::new(store.clone(), &ws, 2, None, None);
+    let service = TaskService::new(store.clone(), &ws, 2, None, Some(acknowledged_host()));
 
     let t1 = service
         .submit_task("Task 1", "Goal 1", Priority::Low)
@@ -316,7 +326,8 @@ async fn test_topic_20261106_013a3a_dead_letter_queue_and_poison_task_isolation(
     let healthy_engine = Arc::new(MockSuccessEngine);
 
     // Concurrency = 1: Poison task must not starve healthy tasks once isolated
-    let service = TaskService::new(store.clone(), &ws, 1, None, None).with_poison_threshold(2);
+    let service = TaskService::new(store.clone(), &ws, 1, None, Some(acknowledged_host()))
+        .with_poison_threshold(2);
     assert_eq!(service.poison_threshold(), 2);
 
     let poison_id = service

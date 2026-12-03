@@ -1,6 +1,7 @@
 pub mod benchmark;
 pub mod fault;
 pub mod resilience;
+mod secure;
 
 pub use benchmark::{ExecutionBenchmarkHarness, ExecutionBenchmarkStats};
 pub use fault::{
@@ -199,6 +200,9 @@ impl ExecutionService {
                 return Err(EngineError::PolicyRejected(err));
             }
         }
+        if let Err(reason) = self.sandbox_config.ensure_host_execution_allowed() {
+            return Err(EngineError::PolicyRejected(reason.to_string()));
+        }
 
         let mut s_input = input.clone();
         if s_input.working_dir.is_empty() {
@@ -260,8 +264,10 @@ impl ExecutionService {
 
             let eng = engine.clone();
             let inp = s_input.clone();
-            let fut_res =
-                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| eng.execute(&inp)));
+            let secrets = self.sandbox_config.redact_literals.snapshot();
+            let fut_res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                agent_engine::process::scope_output_secrets(secrets, eng.execute(&inp))
+            }));
             let fut = match fut_res {
                 Ok(f) => f,
                 Err(_) => {
@@ -309,18 +315,12 @@ impl ExecutionService {
             };
 
             match outcome {
-                Ok(mut out) => {
-                    if out.stdout_content.len() > max_bytes {
-                        let mut end = max_bytes;
-                        while end > 0 && !out.stdout_content.is_char_boundary(end) {
-                            end -= 1;
-                        }
-                        let mut trunc = out.stdout_content[..end].to_string();
-                        trunc
-                            .push_str("\n[... output truncated by ExecutionService guardrail ...]");
-                        out.stdout_content = trunc;
-                    }
-                    return Ok(out);
+                Ok(out) => {
+                    return Ok(secure::scrub_output(
+                        out,
+                        max_bytes,
+                        self.sandbox_config.redact_literals.values(),
+                    ));
                 }
                 Err(e) => {
                     if is_retryable_execution_error(&e) && attempt <= self.max_retries {
