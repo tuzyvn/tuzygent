@@ -27,7 +27,7 @@ impl TaskService {
                                 reason: "Recovery requires a valid recorded engine".into(),
                             };
                             task.updated_at = chrono::Utc::now();
-                            let _ = self.store.save_task(&task).await;
+                            self.record_recovery(&task).await;
                         }
                     }
                     TaskStatus::Executing
@@ -51,12 +51,28 @@ impl TaskService {
                                 .into(),
                         };
                         task.updated_at = chrono::Utc::now();
-                        let _ = self.store.save_task(&task).await;
+                        self.record_recovery(&task).await;
                     }
                     _ => {}
                 }
             }
         }
         Ok(())
+    }
+
+    async fn record_recovery(&self, task: &agent_domain::Task) {
+        let payload = crate::task_store::events::lifecycle_payload(task);
+        if self
+            .store
+            .save_task_with_event(
+                task,
+                crate::task_store::events::EVENT_TASK_RECOVERED,
+                payload.clone(),
+            )
+            .await
+            .is_ok()
+        {
+            self.publish_lifecycle(crate::task_store::events::EVENT_TASK_RECOVERED, payload);
+        }
     }
 }

@@ -1,3 +1,4 @@
+use crate::task_store::events::{append_event, lifecycle_payload, EVENT_TASK_CLAIMED};
 use crate::task_store::schema::acquire_conn;
 use agent_domain::{Task, TaskId, TaskStatus};
 use anyhow::Result;
@@ -35,6 +36,12 @@ pub fn claim_queued(conn: &Mutex<Connection>, id: &TaskId) -> Result<Option<Task
             serde_json::to_string(&task)?,
             id.0
         ],
+    )?;
+    append_event(
+        &tx,
+        &task.id.0,
+        EVENT_TASK_CLAIMED,
+        &lifecycle_payload(&task),
     )?;
     tx.commit()?;
     Ok(Some(task))
@@ -81,6 +88,12 @@ pub fn claim_next_queued(conn: &Mutex<Connection>) -> Result<Option<Task>> {
             serde_json::to_string(&task)?,
             task.id.0
         ],
+    )?;
+    append_event(
+        &tx,
+        &task.id.0,
+        EVENT_TASK_CLAIMED,
+        &lifecycle_payload(&task),
     )?;
     tx.commit()?;
     Ok(Some(task))

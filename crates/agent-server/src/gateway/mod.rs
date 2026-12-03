@@ -7,6 +7,7 @@ pub mod dashboard;
 pub mod fault;
 pub mod resilience;
 pub mod sharded;
+pub(crate) mod stream_gate;
 pub mod types;
 
 pub use accounts::*;

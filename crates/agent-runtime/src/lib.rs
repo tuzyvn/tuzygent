@@ -28,8 +28,10 @@ pub mod wsrpc;
 pub use agent_engine::BackoffPolicy;
 pub use agent_memory::{ScopeAccess, ScopedScratchpad};
 pub use bus::{
-    simulate_bus_fault, BusBenchmarkHarness, BusBenchmarkStats, BusError, BusEventFilter, BusFault,
-    BusFaultPolicy, InterAgentBus, ResilientInterAgentBus, ResilientSubscriber, ShardedBusQueue,
+    simulate_bus_fault, BoundedSubscription, BusBenchmarkHarness, BusBenchmarkStats, BusError,
+    BusEventFilter, BusFault, BusFaultPolicy, EventJournal, InterAgentBus, ReplayBatch, ReplayGap,
+    ResilientInterAgentBus, ResilientSubscriber, SequencedEvent, ShardedBusQueue,
+    SubscriberMessage, DEFAULT_EVENT_JOURNAL_CAPACITY,
 };
 pub use execution::{
     is_retryable_execution_error, simulate_execution_fault, ExecutionBenchmarkHarness,
@@ -79,7 +81,7 @@ pub use sentinel::{
 pub use supervisor::{AgentState, AgentSupervisor};
 pub use supplement::{InFlightSupplement, InFlightSupplementController};
 pub use task_service::{SchedulerTickReport, TaskService};
-pub use task_store::{IdempotentSubmission, SqliteTaskStore, TaskStore};
+pub use task_store::{IdempotentSubmission, SqliteTaskStore, TaskEventRecord, TaskStore};
 pub use tournament::{
     AutoJudge, AutoJudgeConfig, CandidateScorecard, TournamentCandidate, TournamentExecutor,
     TournamentOutcome,

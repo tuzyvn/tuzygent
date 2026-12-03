@@ -1,3 +1,6 @@
+use crate::task_store::events::{
+    append_event, lifecycle_payload, EVENT_TASK_CANCELED, EVENT_TASK_FINISHED,
+};
 use crate::task_store::schema::acquire_conn;
 use agent_domain::{Task, TaskId, TaskResult, TaskStatus};
 use anyhow::{anyhow, Result};
@@ -56,6 +59,12 @@ pub fn cancel_task(conn: &Mutex<Connection>, id: &TaskId) -> Result<bool> {
     tx.execute(
         "INSERT INTO task_results (task_id, status, summary, duration_ms, raw_json, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT(task_id) DO UPDATE SET status=excluded.status, summary=excluded.summary, duration_ms=excluded.duration_ms, raw_json=excluded.raw_json",
         params![id.0, serde_json::to_string(&result.status)?, result.summary, 0, serde_json::to_string(&result)?, now],
+    )?;
+    append_event(
+        &tx,
+        &task.id.0,
+        EVENT_TASK_CANCELED,
+        &lifecycle_payload(&task),
     )?;
     tx.commit()?;
     Ok(true)
@@ -135,6 +144,14 @@ pub fn finish_task(
             now
         ],
     )?;
+    let mut payload = lifecycle_payload(&final_task);
+    if let Some(object) = payload.as_object_mut() {
+        object.insert(
+            "summary".to_string(),
+            serde_json::Value::String(final_result.summary.clone()),
+        );
+    }
+    append_event(&tx, &final_task.id.0, EVENT_TASK_FINISHED, &payload)?;
     tx.commit()?;
     Ok(())
 }

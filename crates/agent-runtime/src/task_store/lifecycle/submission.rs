@@ -1,3 +1,4 @@
+use crate::task_store::events::{append_event, lifecycle_payload, EVENT_TASK_SUBMITTED};
 use crate::task_store::schema::acquire_conn;
 use crate::task_store::IdempotentSubmission;
 use agent_domain::{Task, TaskId};
@@ -47,6 +48,11 @@ pub fn submit_idempotent(
         "INSERT INTO task_idempotency (key, request, task_id) VALUES (?1, ?2, ?3)",
         params![key, request, task.id.0],
     )?;
+    let mut payload = lifecycle_payload(task);
+    if let Some(object) = payload.as_object_mut() {
+        object.insert("idempotency_key".to_string(), serde_json::json!(key));
+    }
+    append_event(&tx, &task.id.0, EVENT_TASK_SUBMITTED, &payload)?;
     tx.commit()?;
     Ok(IdempotentSubmission::Created(task.id.clone()))
 }

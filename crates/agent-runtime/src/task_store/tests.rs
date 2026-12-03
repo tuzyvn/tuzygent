@@ -93,6 +93,7 @@ fn init_sqlite_schema_creates_expected_tables_and_is_repeatable() {
         "task_idempotency",
         "task_reviews",
         "task_schedules",
+        "task_events",
     ] {
         assert!(table_exists(&conn, table), "missing table {table}");
     }

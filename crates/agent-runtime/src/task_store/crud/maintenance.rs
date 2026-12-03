@@ -23,6 +23,7 @@ pub fn delete_task(conn: &Mutex<Connection>, id: &TaskId) -> Result<bool> {
             "DELETE FROM task_schedules WHERE task_id = ?1 OR schedule_id = ?1",
             params![id.0],
         );
+        let _ = tx.execute("DELETE FROM task_events WHERE task_id = ?1", params![id.0]);
         tx.commit()?;
         Ok(true)
     } else {
@@ -55,6 +56,7 @@ pub fn prune_finished_tasks(conn: &Mutex<Connection>, older_than_rfc3339: &str) 
             params![id],
         );
         let _ = tx.execute("DELETE FROM task_reviews WHERE task_id = ?1", params![id]);
+        let _ = tx.execute("DELETE FROM task_events WHERE task_id = ?1", params![id]);
         if tx
             .execute("DELETE FROM tasks WHERE id = ?1", params![id])
             .is_ok()
@@ -74,6 +76,7 @@ pub fn clear_all(conn: &Mutex<Connection>) -> Result<()> {
     tx.execute("DELETE FROM task_idempotency", [])?;
     tx.execute("DELETE FROM task_results", [])?;
     tx.execute("DELETE FROM subtask_checkpoints", [])?;
+    tx.execute("DELETE FROM task_events", [])?;
     tx.execute("DELETE FROM tasks", [])?;
     tx.commit()?;
     Ok(())

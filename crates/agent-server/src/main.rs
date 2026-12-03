@@ -52,13 +52,10 @@ async fn main() -> anyhow::Result<()> {
         EnginesConfig::load_hierarchical(Some(std::path::Path::new(&cli.workspace)));
     let sandbox_config = SandboxConfig::from_engines_config(&engines_config)
         .context("Invalid sandbox configuration")?;
-    let task_service = Arc::new(agent_runtime::TaskService::new(
-        task_store,
-        &cli.workspace,
-        4,
-        None,
-        Some(sandbox_config),
-    ));
+    let task_service = Arc::new(
+        agent_runtime::TaskService::new(task_store, &cli.workspace, 4, None, Some(sandbox_config))
+            .with_bus(bus.clone()),
+    );
     task_service
         .recover_after_restart()
         .await
