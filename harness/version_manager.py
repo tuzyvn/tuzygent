@@ -1,10 +1,19 @@
 #!/usr/bin/env python3
 """
-Tuzygent Workspace Version Manager & Automated Git Release Pipeline.
-Responsibilities:
+Tuzygent workspace version manager.
+
+Bumping the version, committing `chore(release)`, installing `agent-ctl`, and
+pushing are opt-in. A benchmark pass or a finished research topic must not call
+`release_and_push` with `opt_in=True`. Invoke this file directly, or pass
+`--release` / `--update` on the harness, to run that pipeline.
+
+Responsibilities when opted in:
   1. Parse and bump semantic version (patch / minor / major) in root Cargo.toml.
-  2. Synchronize workspace member versions in Cargo.lock so `--locked --offline` builds succeed.
-  3. Stage, commit, build release `agent-ctl` (clean commit hash without `-dirty`), install to `~/.local/bin/agent-ctl`, and push to remote origin.
+  2. Synchronize workspace member versions in Cargo.lock so `--locked` builds succeed.
+  3. Stage, commit, build release `agent-ctl` (clean commit hash without `-dirty`), install to `~/.local/bin/agent-ctl`, and optionally push to origin.
+
+GitHub Releases are cut by pushing a `vMAJOR.MINOR.PATCH` tag. See RELEASING.md.
+This module does not create tags.
 """
 
 import argparse
@@ -118,14 +127,30 @@ def release_and_push(
     bump_type: str = "patch",
     push: bool = True,
     force_bump: bool = False,
+    *,
+    opt_in: bool = False,
 ) -> str:
     """
-    Full release lifecycle:
-      1. Bump semantic version in Cargo.toml & Cargo.lock (if working tree changed or force_bump=True).
-      2. Commit all changes first so `build.rs` embeds a clean commit hash (no `-dirty`) and new version.
+    Opt-in release lifecycle.
+
+    When `opt_in` is false (the default), this returns the current workspace
+    version and does not edit files, commit, build, or push. `force_bump` alone
+    is not enough.
+
+    When `opt_in` is true:
+      1. Bump semantic version in Cargo.toml and Cargo.lock (if the working tree changed or force_bump=True).
+      2. Commit all changes first so the binary embeds a clean commit hash (no `-dirty`) and the new version.
       3. Build release `agent-ctl` and install to `~/.local/bin/agent-ctl`.
-      4. Push commit to remote origin.
+      4. Push the commit to origin when `push` is true.
     """
+    if not opt_in:
+        current = get_current_version()
+        print(
+            f"ℹ️ [Version Manager] Bỏ qua tăng version và commit release (giữ v{current}). "
+            "Bật tường minh bằng harness/version_manager.py, --release hoặc --update."
+        )
+        return current
+
     changed = has_git_changes()
     if changed or force_bump:
         old_ver, new_ver = bump_version_files(bump_type)
@@ -178,7 +203,12 @@ def release_and_push(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Tuzygent Version Bump & Git Push Manager")
+    parser = argparse.ArgumentParser(
+        description=(
+            "Opt-in Tuzygent version bump. Running this script bumps, commits, "
+            "installs agent-ctl, and pushes. A normal harness run does not."
+        )
+    )
     parser.add_argument(
         "--bump",
         choices=["patch", "minor", "major"],
@@ -209,6 +239,7 @@ def main() -> int:
         bump_type=args.bump,
         push=not args.no_push,
         force_bump=args.force_bump,
+        opt_in=True,
     )
     return 0
 

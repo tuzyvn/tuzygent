@@ -19,15 +19,16 @@ A continuous benchmarking, evaluation, and autonomous self-updating harness desi
           │       - Adheres to `HarnessLesson` schema from `agent-runtime::harness`
           │       - Remembers failure patterns and prevents regressions
           │
-          └── [3] Release Gatekeeper & Self-Update (`agent-ctl update`)
+          └── [3] Release gatekeeper (opt-in)
                   - Verifies 100% passing criteria
-                  - Builds atomic release binary
-                  - Replaces active system binary
+                  - Does not bump the workspace version
+                  - `--release` builds and installs `agent-ctl` locally
 ```
 
 ## 🚀 Quick Usage
 
-### 1. Run Complete Evaluation & Self-Update
+### 1. Run the evaluation
+A green run does not bump the version or create a `chore(release)` commit.
 ```bash
 ./scripts/run_harness.sh
 ```
@@ -42,9 +43,10 @@ A continuous benchmarking, evaluation, and autonomous self-updating harness desi
 ./scripts/run_harness.sh --lessons
 ```
 
-### 4. Force System Update Verification
+### 4. Opt in to a local version bump
+This bumps `Cargo.toml`, commits, installs `~/.local/bin/agent-ctl`, and pushes the current branch. It does not create a git tag. Tagged GitHub Releases are described in `RELEASING.md`.
 ```bash
-./scripts/run_harness.sh --update
+./scripts/run_harness.sh --release
 ```
 
 ## 📋 Scenarios
