@@ -143,7 +143,10 @@ fn apply_bwrap_mutation(args: &mut Vec<String>, mutation: Option<SandboxMutation
     let insert_at = args.len().saturating_sub(2);
     match kind {
         SandboxMutation::BindRoot => {
-            args.splice(insert_at..insert_at, ["--ro-bind", "/", "/"].map(String::from));
+            args.splice(
+                insert_at..insert_at,
+                ["--ro-bind", "/", "/"].map(String::from),
+            );
         }
         SandboxMutation::SharePid => {
             args.retain(|a| a != "--unshare-pid");
@@ -209,7 +212,10 @@ fn verify_bwrap_plan(args: &[String], checks: &mut Vec<String>, failures: &mut V
     }
 
     checks.push("pid_isolated".to_string());
-    if !args.iter().any(|a| a == "--unshare-pid" || a == "--unshare-all") {
+    if !args
+        .iter()
+        .any(|a| a == "--unshare-pid" || a == "--unshare-all")
+    {
         failures.push("missing_pid_namespace".to_string());
     }
 
@@ -256,7 +262,9 @@ fn verify_docker_plan(args: &[String], checks: &mut Vec<String>, failures: &mut 
     }
 
     checks.push("pid_isolated".to_string());
-    if args.iter().any(|a| a == "--pid=host") || !args.iter().any(|a| a.starts_with("--pids-limit=")) {
+    if args.iter().any(|a| a == "--pid=host")
+        || !args.iter().any(|a| a.starts_with("--pids-limit="))
+    {
         failures.push("missing_pid_isolation".to_string());
     }
 

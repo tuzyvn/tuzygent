@@ -75,7 +75,10 @@ pub async fn execute_queue(
             );
             match verdict {
                 crate::sentinel::LoopVerdict::Break { reason, .. } => {
-                    warn!("🛑 [OODA LoopGuard] Repeated identical subtask execution detected: {}", reason);
+                    warn!(
+                        "🛑 [OODA LoopGuard] Repeated identical subtask execution detected: {}",
+                        reason
+                    );
                     let err = format!("LoopGuard halted: {}", reason);
                     task.status = TaskStatus::Failed { error: err.clone() };
                     return Ok(QueueExecutionOutcome::Failed { error: err });
@@ -131,9 +134,14 @@ pub async fn execute_queue(
                             err,
                         );
                         if let crate::sentinel::LoopVerdict::Break { reason, .. } = verdict {
-                            warn!("🛑 [OODA LoopGuard] Consecutive failure streak limit reached: {}", reason);
+                            warn!(
+                                "🛑 [OODA LoopGuard] Consecutive failure streak limit reached: {}",
+                                reason
+                            );
                             let err_msg = format!("LoopGuard halted on failure streak: {}", reason);
-                            task.status = TaskStatus::Failed { error: err_msg.clone() };
+                            task.status = TaskStatus::Failed {
+                                error: err_msg.clone(),
+                            };
                             return Ok(QueueExecutionOutcome::Failed { error: err_msg });
                         }
                     }

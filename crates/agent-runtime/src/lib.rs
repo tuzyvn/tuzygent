@@ -47,8 +47,8 @@ pub use mcp_gateway::{
     McpJsonRpcResponse, McpPropertyType, McpServerConfig, McpToolCallParams, McpToolCallResult,
     McpToolDefinition, McpToolGateway, McpToolHandler, McpToolSchema, ProjectionOpts, SnapshotRef,
     JSONRPC_VERSION, MCP_ERR_AMBIGUOUS_TARGET, MCP_ERR_EXECUTION_FAILED, MCP_ERR_INVALID_PARAMS,
-    MCP_ERR_INVALID_REQUEST, MCP_ERR_METHOD_NOT_FOUND, MCP_ERR_PARSE_ERROR,
-    MCP_ERR_POLICY_BLOCKED, MCP_ERR_SERVER_UNAVAILABLE, MCP_ERR_STALE_REF,
+    MCP_ERR_INVALID_REQUEST, MCP_ERR_METHOD_NOT_FOUND, MCP_ERR_PARSE_ERROR, MCP_ERR_POLICY_BLOCKED,
+    MCP_ERR_SERVER_UNAVAILABLE, MCP_ERR_STALE_REF,
 };
 pub use ooda::{
     AutonomousOodaLoop, GoalDecomposer, QueueExecutionOutcome, SubtaskExecutor,

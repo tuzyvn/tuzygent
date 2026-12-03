@@ -231,13 +231,10 @@ async fn test_orchestrator_executes_trigger_and_router_nodes_and_handles_unsuppo
 
 #[test]
 fn test_orchestrator_dry_run_catches_guardrail_and_type_errors_without_side_effects() {
-    let tmp_dir =
-        std::env::temp_dir().join(format!("tuzygent-wf-dryrun-{}", uuid::Uuid::new_v4()));
+    let tmp_dir = std::env::temp_dir().join(format!("tuzygent-wf-dryrun-{}", uuid::Uuid::new_v4()));
     let _ = std::fs::create_dir_all(&tmp_dir);
-    let orchestrator = WorkflowOrchestrator::new(
-        tmp_dir.to_str().unwrap(),
-        tmp_dir.to_str().unwrap(),
-    );
+    let orchestrator =
+        WorkflowOrchestrator::new(tmp_dir.to_str().unwrap(), tmp_dir.to_str().unwrap());
 
     let wf = test_workflow(
         serde_json::json!([

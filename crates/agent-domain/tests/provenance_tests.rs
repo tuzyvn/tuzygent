@@ -53,7 +53,10 @@ fn sanitize_note_field_removes_brackets_lookalikes_newlines_and_secrets() {
     assert!(clean.contains("«redacted "));
 
     let note = format_provenance_note("  ", "", ProvenanceAuthority::OwnRequest);
-    assert_eq!(note, "[From an unknown sender · message · their own request]");
+    assert_eq!(
+        note,
+        "[From an unknown sender · message · their own request]"
+    );
 
     let guided = format_provenance_note_with(
         "Bot",

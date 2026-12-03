@@ -715,13 +715,22 @@ fn test_ephemeral_overlay_docker_flags() {
     let _ = std::fs::remove_dir_all(&target_dir);
 }
 
+// Live sandbox execution, not just argv construction. GitHub-hosted CI does not
+// install bubblewrap and does not guarantee user namespaces, so the test is
+// ignored there. It is not deleted: run it locally with
+// `cargo test -- --ignored ephemeral_overlay_bwrap`.
 #[test]
+#[ignore = "requires bubblewrap (bwrap) with user namespaces; CI runners do not provide that sandbox"]
 fn test_ephemeral_overlay_bwrap_execution_isolation() {
-    if std::process::Command::new("bwrap")
+    let bwrap_available = std::process::Command::new("bwrap")
         .arg("--version")
         .output()
-        .is_err()
-    {
+        .map(|output| output.status.success())
+        .unwrap_or(false);
+    if !bwrap_available {
+        eprintln!(
+            "skipped: bwrap is not installed or --version failed; live overlay isolation was not executed"
+        );
         return;
     }
 

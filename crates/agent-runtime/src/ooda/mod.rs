@@ -82,7 +82,10 @@ impl AutonomousOodaLoop {
         }
     }
 
-    pub fn with_context_budget(mut self, budget: crate::ooda::execution::runner::step::ContextBudget) -> Self {
+    pub fn with_context_budget(
+        mut self,
+        budget: crate::ooda::execution::runner::step::ContextBudget,
+    ) -> Self {
         self.context_budget = Some(budget);
         self
     }

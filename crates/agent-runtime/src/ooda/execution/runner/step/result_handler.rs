@@ -1,5 +1,7 @@
 use super::super::helpers::update_working_context;
-use super::types::{is_auth_or_quota_message, is_stale_ref_message, QueueExecutionOutcome, StepAction};
+use super::types::{
+    is_auth_or_quota_message, is_stale_ref_message, QueueExecutionOutcome, StepAction,
+};
 use crate::ooda::execution::remediation::{attempt_remediation_retry, RemediationFailureKind};
 use crate::ooda::execution::verification::{
     finalize_subtask_completion, SubtaskVerificationOutcome,

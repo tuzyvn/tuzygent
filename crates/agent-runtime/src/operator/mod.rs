@@ -75,7 +75,10 @@ impl KernelOperator {
     }
 
     /// Load roster from an `agents/` directory, a `.md` subagent file, a legacy YAML `RigSpec`, or fall back to workspace discovery.
-    pub fn load_from_path_or_workspace(spec_path: &Path, workspace_dir: &str) -> Result<Self, String> {
+    pub fn load_from_path_or_workspace(
+        spec_path: &Path,
+        workspace_dir: &str,
+    ) -> Result<Self, String> {
         let resolved = if spec_path.exists() {
             spec_path.to_path_buf()
         } else {
@@ -95,12 +98,20 @@ impl KernelOperator {
                 .file_name()
                 .and_then(|s| s.to_str())
                 .unwrap_or("workspace-roster");
-            return Ok(Self::from_subagents(dir_name, "Markdown Subagent Roster", specs, workspace_dir));
+            return Ok(Self::from_subagents(
+                dir_name,
+                "Markdown Subagent Roster",
+                specs,
+                workspace_dir,
+            ));
         }
         if resolved.is_file() {
             let content = std::fs::read_to_string(&resolved)
                 .map_err(|e| format!("Failed to read spec '{}': {e}", resolved.display()))?;
-            if resolved.extension().is_some_and(|e| e.eq_ignore_ascii_case("md")) {
+            if resolved
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("md"))
+            {
                 let fallback = resolved
                     .file_stem()
                     .and_then(|s| s.to_str())
@@ -108,7 +119,12 @@ impl KernelOperator {
                 let source = resolved.to_string_lossy().to_string();
                 let spec = SubagentSpec::from_markdown_str(fallback, &content, Some(&source))?;
                 let (rig_id, rig_name) = (spec.id.clone(), spec.name.clone());
-                return Ok(Self::from_subagents(&rig_id, &rig_name, vec![spec], workspace_dir));
+                return Ok(Self::from_subagents(
+                    &rig_id,
+                    &rig_name,
+                    vec![spec],
+                    workspace_dir,
+                ));
             }
             let rig_spec = RigSpec::from_yaml_str(&content)
                 .map_err(|e| format!("Invalid YAML RigSpec '{}': {e}", resolved.display()))?;
@@ -129,9 +145,14 @@ impl KernelOperator {
             .find_seat(seat_id)
             .and_then(|seat| seat.persona_path.as_deref())?;
         let path = Path::new(path_str);
-        if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("md")) {
+        if path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("md"))
+        {
             if let Ok(content) = std::fs::read_to_string(path) {
-                if let Ok(parsed) = SubagentSpec::from_markdown_str(seat_id, &content, Some(path_str)) {
+                if let Ok(parsed) =
+                    SubagentSpec::from_markdown_str(seat_id, &content, Some(path_str))
+                {
                     if !parsed.system_prompt.trim().is_empty() {
                         return Some(parsed.system_prompt);
                     }

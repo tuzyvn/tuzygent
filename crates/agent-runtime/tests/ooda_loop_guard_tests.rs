@@ -45,7 +45,8 @@ impl ComputeEngine for MockFailingEngine {
 }
 
 fn create_temp_executor() -> (SubtaskExecutor, PathBuf) {
-    let dir = std::env::temp_dir().join(format!("ooda_guard_test_{}", uuid::Uuid::new_v4().simple()));
+    let dir =
+        std::env::temp_dir().join(format!("ooda_guard_test_{}", uuid::Uuid::new_v4().simple()));
     let _ = std::fs::create_dir_all(&dir);
     let guardrail = GuardrailPolicy::default();
     let scratchpad = ScratchpadManager::new(dir.join("scratchpad"));
@@ -71,7 +72,11 @@ fn create_temp_executor() -> (SubtaskExecutor, PathBuf) {
 #[tokio::test]
 async fn test_ooda_loop_guard_allows_distinct_subtasks() {
     let (executor, dir) = create_temp_executor();
-    let mut task = Task::new("Distinct Steps", "Testing distinct subtasks", Priority::Normal);
+    let mut task = Task::new(
+        "Distinct Steps",
+        "Testing distinct subtasks",
+        Priority::Normal,
+    );
     task.subtasks = vec![
         SubTask::new("ST-1", "Step 1", "echo alpha", "none"),
         SubTask::new("ST-2", "Step 2", "echo beta", "none"),
@@ -99,10 +104,21 @@ async fn test_ooda_loop_guard_allows_distinct_subtasks() {
 #[tokio::test]
 async fn test_ooda_loop_guard_halts_on_repeated_identical_subtasks() {
     let (executor, dir) = create_temp_executor();
-    let mut task = Task::new("Looping Steps", "Testing identical repeated subtasks", Priority::Normal);
+    let mut task = Task::new(
+        "Looping Steps",
+        "Testing identical repeated subtasks",
+        Priority::Normal,
+    );
     // Create 6 identical subtasks
     task.subtasks = (1..=6)
-        .map(|i| SubTask::new(&format!("ST-{i}"), "Identical Step", "run_exact_same_command --flag", "none"))
+        .map(|i| {
+            SubTask::new(
+                &format!("ST-{i}"),
+                "Identical Step",
+                "run_exact_same_command --flag",
+                "none",
+            )
+        })
         .collect();
 
     let mut verifications = Vec::<VerificationResult>::new();
@@ -126,7 +142,10 @@ async fn test_ooda_loop_guard_halts_on_repeated_identical_subtasks() {
                 "Expected LoopGuard halt message, got: {error}"
             );
         }
-        other => panic!("Expected QueueExecutionOutcome::Failed from LoopGuard, got: {:?}", other),
+        other => panic!(
+            "Expected QueueExecutionOutcome::Failed from LoopGuard, got: {:?}",
+            other
+        ),
     }
 
     let _ = std::fs::remove_dir_all(&dir);
@@ -134,10 +153,15 @@ async fn test_ooda_loop_guard_halts_on_repeated_identical_subtasks() {
 
 #[tokio::test]
 async fn test_ooda_loop_guard_halts_on_consecutive_failure_streak() {
-    let dir = std::env::temp_dir().join(format!("ooda_fail_guard_test_{}", uuid::Uuid::new_v4().simple()));
+    let dir = std::env::temp_dir().join(format!(
+        "ooda_fail_guard_test_{}",
+        uuid::Uuid::new_v4().simple()
+    ));
     let _ = std::fs::create_dir_all(&dir);
-    let mut guardrail = GuardrailPolicy::default();
-    guardrail.max_retries_on_error = 3;
+    let guardrail = GuardrailPolicy {
+        max_retries_on_error: 3,
+        ..GuardrailPolicy::default()
+    };
     let scratchpad = ScratchpadManager::new(dir.join("scratchpad"));
     let durable = DurableMemoryStore::new(dir.join("durable.db"));
     let supplement_ctrl = InFlightSupplementController::new(4);
@@ -157,9 +181,12 @@ async fn test_ooda_loop_guard_halts_on_consecutive_failure_streak() {
     .with_auto_approve(true);
 
     let mut task = Task::new("Failing Task", "Testing failure streak", Priority::Normal);
-    task.subtasks = vec![
-        SubTask::new("ST-1", "Step 1", "connect to dead port", "none"),
-    ];
+    task.subtasks = vec![SubTask::new(
+        "ST-1",
+        "Step 1",
+        "connect to dead port",
+        "none",
+    )];
 
     let mut verifications = Vec::<VerificationResult>::new();
     let mut working_context = String::new();
@@ -178,7 +205,10 @@ async fn test_ooda_loop_guard_halts_on_consecutive_failure_streak() {
     match outcome {
         QueueExecutionOutcome::Failed { error } => {
             assert!(
-                error.contains("LoopGuard halted") || error.contains("failure") || error.contains("streak") || error.contains("Connection refused"),
+                error.contains("LoopGuard halted")
+                    || error.contains("failure")
+                    || error.contains("streak")
+                    || error.contains("Connection refused"),
                 "Expected failure message, got: {error}"
             );
         }

@@ -37,7 +37,10 @@ impl ProjectionOpts {
 }
 
 /// Redacts secrets and optionally projects a JSON payload according to `ProjectionOpts`.
-pub fn redact_and_project_text(text: &str, opts: Option<&ProjectionOpts>) -> Result<String, String> {
+pub fn redact_and_project_text(
+    text: &str,
+    opts: Option<&ProjectionOpts>,
+) -> Result<String, String> {
     if let Ok(json_val) = serde_json::from_str::<Value>(text) {
         let redacted = redact_json_value(&json_val);
         let projected = match opts {

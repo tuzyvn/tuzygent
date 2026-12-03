@@ -9,7 +9,8 @@ impl PrefixScanners for RedactOps {
                 b.is_ascii_alphanumeric() || b == b'_' || b == b'-'
             })
         };
-        let alnum_end = |start: usize| Self::scan_while(bytes, start, |b| b.is_ascii_alphanumeric());
+        let alnum_end =
+            |start: usize| Self::scan_while(bytes, start, |b| b.is_ascii_alphanumeric());
 
         for prefix in ["sk-ant-", "sk-proj-", "sk-live-", "sk-test-", "sk-"] {
             if tail.starts_with(prefix) {
@@ -100,7 +101,10 @@ impl PrefixScanners for RedactOps {
             let seg_end = idx + 20;
             if bytes
                 .get(idx + 4..seg_end)
-                .map(|s| s.iter().all(|b| b.is_ascii_digit() || b.is_ascii_uppercase()))
+                .map(|s| {
+                    s.iter()
+                        .all(|b| b.is_ascii_digit() || b.is_ascii_uppercase())
+                })
                 .unwrap_or(false)
                 && Self::right_word_boundary(bytes, seg_end)
             {
@@ -120,7 +124,10 @@ impl PrefixScanners for RedactOps {
             }
         }
         if tail.starts_with("xapp-")
-            && bytes.get(idx + 5).map(|b| b.is_ascii_digit()).unwrap_or(false)
+            && bytes
+                .get(idx + 5)
+                .map(|b| b.is_ascii_digit())
+                .unwrap_or(false)
             && bytes.get(idx + 6) == Some(&b'-')
         {
             let end = Self::scan_while(bytes, idx + 7, |b| b.is_ascii_alphanumeric() || b == b'-');

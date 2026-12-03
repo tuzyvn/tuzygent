@@ -157,10 +157,14 @@ impl WorkflowOrchestrator {
                 if let Err(e) =
                     self.resolve_engine(node.data.engine.as_deref(), node.data.model.as_deref())
                 {
-                    errors.push(format!("EngineResolutionFailed on node '{}': {}", node.id, e));
+                    errors.push(format!(
+                        "EngineResolutionFailed on node '{}': {}",
+                        node.id, e
+                    ));
                 }
                 if let Some(persona) = node.data.persona_id.as_deref() {
-                    let md = std::path::Path::new(&self._personas_dir).join(format!("{persona}.md"));
+                    let md =
+                        std::path::Path::new(&self._personas_dir).join(format!("{persona}.md"));
                     let yaml =
                         std::path::Path::new(&self._personas_dir).join(format!("{persona}.yaml"));
                     if !md.exists() && !yaml.exists() {
@@ -199,10 +203,7 @@ impl WorkflowOrchestrator {
                     .trim()
                     .is_empty()
                 {
-                    errors.push(format!(
-                        "MissingSubWorkflowId on node '{}'",
-                        node.id
-                    ));
+                    errors.push(format!("MissingSubWorkflowId on node '{}'", node.id));
                 }
             }
             _ => {}

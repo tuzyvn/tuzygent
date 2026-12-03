@@ -3,7 +3,10 @@ use agent_domain::redact_secrets_in_text;
 const MAX_SIGNATURE_TEXT: usize = 240;
 
 const SHELL_ERROR_CLASSES: &[(&[&str], &str)] = &[
-    (&["timed out", "timed-out", "time out", "timeout"], "timed out"),
+    (
+        &["timed out", "timed-out", "time out", "timeout"],
+        "timed out",
+    ),
     (
         &[
             "command not found",
@@ -12,15 +15,27 @@ const SHELL_ERROR_CLASSES: &[(&[&str], &str)] = &[
         "command not found",
     ),
     (
-        &["syntax error", "unexpected token", "unexpected eof", "parse error"],
+        &[
+            "syntax error",
+            "unexpected token",
+            "unexpected eof",
+            "parse error",
+        ],
         "syntax error",
     ),
     (
-        &["no such file or directory", "enoent", "cannot find the path"],
+        &[
+            "no such file or directory",
+            "enoent",
+            "cannot find the path",
+        ],
         "no such file",
     ),
     (&["permission denied", "eacces"], "permission denied"),
-    (&["operation not permitted", "eperm"], "operation not permitted"),
+    (
+        &["operation not permitted", "eperm"],
+        "operation not permitted",
+    ),
     (
         &[
             "connection refused",
@@ -31,7 +46,10 @@ const SHELL_ERROR_CLASSES: &[(&[&str], &str)] = &[
         ],
         "network error",
     ),
-    (&["out of memory", "cannot allocate memory", "enomem"], "out of memory"),
+    (
+        &["out of memory", "cannot allocate memory", "enomem"],
+        "out of memory",
+    ),
     (
         &["killed", "sigkill", "sigterm", "terminated by signal"],
         "killed",
@@ -52,10 +70,7 @@ const SHELL_ERROR_CLASSES: &[(&[&str], &str)] = &[
 pub fn normalize_signature_text(text: &str) -> String {
     let redacted = redact_secrets_in_text(text);
     let q_replaced = replace_quoted_spans(&redacted);
-    let tokens: Vec<String> = q_replaced
-        .split_whitespace()
-        .map(normalize_token)
-        .collect();
+    let tokens: Vec<String> = q_replaced.split_whitespace().map(normalize_token).collect();
     let collapsed = tokens.join(" ");
     let trimmed = collapsed.trim();
     trimmed.chars().take(MAX_SIGNATURE_TEXT).collect()
@@ -273,7 +288,10 @@ fn is_email(s: &str) -> bool {
 fn is_path(s: &str) -> bool {
     let bytes = s.as_bytes();
     let is_windows = bytes.len() >= 3
-        && bytes.first().map(|b| b.is_ascii_alphabetic()).unwrap_or(false)
+        && bytes
+            .first()
+            .map(|b| b.is_ascii_alphabetic())
+            .unwrap_or(false)
         && bytes.get(1) == Some(&b':')
         && bytes.get(2) == Some(&b'\\');
     if is_windows {

@@ -23,7 +23,10 @@ fn sandbox_env_never_list_blocks_control_plane_even_if_whitelisted() {
 
     assert!(is_sandbox_env_allowed("SAFE_CUSTOM_FLAG", &whitelist));
     assert!(!is_sandbox_env_allowed("TUZYGENT_MASTER_KEY", &whitelist));
-    assert!(!is_sandbox_env_allowed("TUZYGENT_INTERNAL_SECRET", &whitelist));
+    assert!(!is_sandbox_env_allowed(
+        "TUZYGENT_INTERNAL_SECRET",
+        &whitelist
+    ));
     assert!(!is_sandbox_env_allowed("OMB_CLOUD_API_KEY", &whitelist));
     assert!(!is_sandbox_env_allowed("OMB_PORT", &whitelist));
     assert!(!is_sandbox_env_allowed("UNLISTED_VAR", &whitelist));
@@ -49,7 +52,8 @@ fn bwrap_mounts_cpu_topology_paths_and_drops_never_list_env() {
     for cpu_path in SANDBOX_CPU_TOPOLOGY_PATHS {
         if Path::new(cpu_path).exists() {
             assert!(
-                args.windows(3).any(|w| w == ["--ro-bind", *cpu_path, *cpu_path]),
+                args.windows(3)
+                    .any(|w| w == ["--ro-bind", *cpu_path, *cpu_path]),
                 "missing ro-bind for {cpu_path}"
             );
         }
@@ -70,7 +74,11 @@ fn verify_sandbox_plan_passes_cleanly_and_detects_every_mutation() {
         ..Default::default()
     };
     let clean = verify_sandbox_plan(&bwrap, Path::new("/tmp"), None);
-    assert!(clean.passed, "expected clean bwrap plan, got {:?}", clean.failures);
+    assert!(
+        clean.passed,
+        "expected clean bwrap plan, got {:?}",
+        clean.failures
+    );
     assert_eq!(clean.driver, "bubblewrap");
 
     let json = serde_json::to_string(&clean).unwrap();

@@ -188,7 +188,12 @@ pub fn load_subagents_from_dir(dir: &Path) -> Result<Vec<SubagentSpec>, String> 
     let mut md_paths: Vec<std::path::PathBuf> = read_dir
         .filter_map(Result::ok)
         .map(|entry| entry.path())
-        .filter(|path| path.is_file() && path.extension().is_some_and(|e| e.eq_ignore_ascii_case("md")))
+        .filter(|path| {
+            path.is_file()
+                && path
+                    .extension()
+                    .is_some_and(|e| e.eq_ignore_ascii_case("md"))
+        })
         .collect();
     md_paths.sort();
 
@@ -275,7 +280,9 @@ pub fn roster_to_rig_spec(rig_id: &str, rig_name: &str, specs: &[SubagentSpec]) 
 }
 
 /// Auto-discover workspace Markdown subagents (`agents/`, `.tuzygent/agents/`, `.claude/agents/`), falling back to the built-in roster.
-pub fn discover_workspace_roster(workspace_dir: &Path) -> Result<(Vec<SubagentSpec>, RigSpec), String> {
+pub fn discover_workspace_roster(
+    workspace_dir: &Path,
+) -> Result<(Vec<SubagentSpec>, RigSpec), String> {
     let candidates = [
         workspace_dir.join("agents"),
         workspace_dir.join(".tuzygent").join("agents"),
@@ -285,7 +292,8 @@ pub fn discover_workspace_roster(workspace_dir: &Path) -> Result<(Vec<SubagentSp
         if dir.is_dir() {
             let specs = load_subagents_from_dir(dir)?;
             if !specs.is_empty() {
-                let rig = roster_to_rig_spec("workspace-roster", "Workspace Subagent Roster", &specs);
+                let rig =
+                    roster_to_rig_spec("workspace-roster", "Workspace Subagent Roster", &specs);
                 return Ok((specs, rig));
             }
         }

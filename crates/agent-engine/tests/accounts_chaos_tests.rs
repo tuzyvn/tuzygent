@@ -130,8 +130,7 @@ fn test_account_profile_estimated_size_tracks_heap_data() {
 
 #[test]
 fn test_account_validation_and_integrity() {
-    let valid_profile =
-        create_sample_profile("acc_1", "Primary Account", AccountEngineKind::Codex);
+    let valid_profile = create_sample_profile("acc_1", "Primary Account", AccountEngineKind::Codex);
     assert!(valid_profile.validate().is_ok());
 
     // Profile with empty name must fail validation

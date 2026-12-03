@@ -472,9 +472,7 @@ fn test_get_account_non_existent_returns_none() {
         "get_account with unknown id on existing engine must return None safely without panic"
     );
     assert!(
-        vault
-            .get_account(&AccountEngineKind::Codex, "")
-            .is_none(),
+        vault.get_account(&AccountEngineKind::Codex, "").is_none(),
         "get_account with empty string id must return None safely"
     );
 

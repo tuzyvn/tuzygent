@@ -30,10 +30,10 @@ impl RecordingMockEngine {
 #[async_trait]
 impl ComputeEngine for RecordingMockEngine {
     async fn execute(&self, input: &EngineInput) -> Result<EngineOutput, EngineError> {
-        self.calls
-            .lock()
-            .expect("mutex lock")
-            .push((input.system_context.clone(), input.prompt_or_command.clone()));
+        self.calls.lock().expect("mutex lock").push((
+            input.system_context.clone(),
+            input.prompt_or_command.clone(),
+        ));
         Ok(EngineOutput {
             session_id: Some("mock-coord-session".to_string()),
             stdout_content: self.canned_reply.clone(),
@@ -111,7 +111,9 @@ fn test_list_room_targets_and_resolve_teammate_seat() {
         "coder"
     );
     assert_eq!(
-        op.resolve_teammate_seat("@archie").expect("by @name").seat_id,
+        op.resolve_teammate_seat("@archie")
+            .expect("by @name")
+            .seat_id,
         "arch"
     );
     let err = op
@@ -320,8 +322,7 @@ async fn test_coordinate_bots_consult_rework_done_when_and_auto_resume() {
     assert_eq!(batch_dec, batch);
 
     let turn_json = serde_json::to_string(&batch.results[0]).expect("serialize turn");
-    let turn_dec: TeammateTurnResult =
-        serde_json::from_str(&turn_json).expect("deserialize turn");
+    let turn_dec: TeammateTurnResult = serde_json::from_str(&turn_json).expect("deserialize turn");
     assert_eq!(turn_dec, batch.results[0]);
 
     let min_ctx: CoordinationContext =
@@ -331,10 +332,8 @@ async fn test_coordinate_bots_consult_rework_done_when_and_auto_resume() {
 
 #[tokio::test]
 async fn test_operator_markdown_subagent_discovery_and_system_prompt_injection() {
-    let temp_ws = std::env::temp_dir().join(format!(
-        "tuzygent-op-subagents-{}",
-        uuid::Uuid::new_v4()
-    ));
+    let temp_ws =
+        std::env::temp_dir().join(format!("tuzygent-op-subagents-{}", uuid::Uuid::new_v4()));
     let agents_dir = temp_ws.join("agents");
     std::fs::create_dir_all(&agents_dir).expect("create agents dir");
     std::fs::write(

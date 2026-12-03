@@ -99,10 +99,11 @@ impl RepeatDetector {
 
     /// Normalize `(tool, args_or_input)` into a deduplication key, returning `None` for bare tool names.
     pub fn canonical_tool_key(tool: &str, args_or_input: &str) -> Option<String> {
-        let collapsed: String = args_or_input.split_whitespace().collect::<Vec<_>>().join(" ");
-        if collapsed.is_empty()
-            || collapsed == tool
-            || collapsed.eq_ignore_ascii_case("MCP: tool")
+        let collapsed: String = args_or_input
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        if collapsed.is_empty() || collapsed == tool || collapsed.eq_ignore_ascii_case("MCP: tool")
         {
             return None;
         }
@@ -254,7 +255,10 @@ impl ExecutionLoopGuard {
         error_text: &str,
     ) -> LoopVerdict {
         let sig = failure_signature(kind, tool, error_text);
-        let streak = self.failure_streaks.entry(scope_id.to_string()).or_default();
+        let streak = self
+            .failure_streaks
+            .entry(scope_id.to_string())
+            .or_default();
         if streak.last_signature == sig.signature {
             streak.count += 1;
         } else {
