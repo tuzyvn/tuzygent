@@ -86,9 +86,6 @@ impl SandboxConfig {
             tracing::warn!(
                 "Host sandbox acknowledged: agent commands run directly on this machine with no isolation"
             );
-            eprintln!(
-                "WARNING: host sandbox acknowledged. Agent commands run directly on this machine with no isolation."
-            );
         }
         Ok(())
     }

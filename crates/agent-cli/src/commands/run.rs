@@ -62,6 +62,11 @@ pub async fn handle(args: RunArgs) -> anyhow::Result<()> {
         sandbox_cfg.allow_host_execution = true;
     }
     sandbox_cfg.ensure_host_execution_allowed()?;
+    if sandbox_cfg.driver == SandboxDriverKind::Host {
+        eprintln!(
+            "WARNING: host sandbox acknowledged. Agent commands run directly on this machine with no isolation."
+        );
+    }
 
     println!("🛡️  Active Sandbox Driver: {}", sandbox_cfg.driver);
 

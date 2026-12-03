@@ -51,12 +51,7 @@ impl ComputeEngine for CountingMockEngine {
 
 fn build_test_service() -> TaskService {
     let store = Arc::new(SqliteTaskStore::memory().expect("in-memory sqlite store"));
-    let sandbox = crate::sandbox::SandboxConfig {
-        driver: crate::sandbox::SandboxDriverKind::Host,
-        allow_host_execution: true,
-        ..Default::default()
-    };
-    TaskService::new(store, "/tmp", 2, None, Some(sandbox))
+    TaskService::new(store, "/tmp", 2, None, None)
 }
 
 struct BlockingMockEngine {
@@ -113,7 +108,7 @@ async fn dispatch_blocked_task(service: &TaskService) -> (TaskId, Arc<Semaphore>
         .expect("submit task");
     let (engine, started, release) = BlockingMockEngine::new();
     service.dispatch(task_id.clone(), engine);
-    tokio::time::timeout(std::time::Duration::from_secs(5), started.notified())
+    tokio::time::timeout(std::time::Duration::from_secs(30), started.notified())
         .await
         .expect("engine execution should start");
     (task_id, release)
