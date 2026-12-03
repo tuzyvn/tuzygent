@@ -1,6 +1,4 @@
-use super::types::{
-    CoordinateBotsRequest, CoordinationContext, TeammateTurnResult,
-};
+use super::types::{CoordinateBotsRequest, CoordinationContext, TeammateTurnResult};
 use super::KernelOperator;
 use agent_domain::{wrap_with_provenance, ProvenanceAuthority, RigSeatConfig};
 use agent_engine::EngineInput;
@@ -23,11 +21,7 @@ pub(super) trait CoordinatePromptOps {
         system_prompt: Option<&str>,
     ) -> String;
     fn build_resume_prompt(req: &CoordinateBotsRequest, results: &[TeammateTurnResult]) -> String;
-    fn make_engine_input(
-        prompt: String,
-        system_context: String,
-        working_dir: &str,
-    ) -> EngineInput;
+    fn make_engine_input(prompt: String, system_context: String, working_dir: &str) -> EngineInput;
 }
 
 impl CoordinatePromptOps for KernelOperator {
@@ -60,8 +54,14 @@ impl CoordinatePromptOps for KernelOperator {
     ) -> HashMap<String, String> {
         HashMap::from([
             ("TUZYGENT_BOT_ID".to_string(), seat.seat_id.clone()),
-            ("TUZYGENT_THREAD_ID".to_string(), child_ctx.thread_id.clone()),
-            ("TUZYGENT_TURN_DEPTH".to_string(), child_ctx.depth.to_string()),
+            (
+                "TUZYGENT_THREAD_ID".to_string(),
+                child_ctx.thread_id.clone(),
+            ),
+            (
+                "TUZYGENT_TURN_DEPTH".to_string(),
+                child_ctx.depth.to_string(),
+            ),
             (
                 "TUZYGENT_ASSIGNED_BY".to_string(),
                 caller_id.trim().trim_start_matches('@').to_string(),
@@ -82,7 +82,12 @@ impl CoordinatePromptOps for KernelOperator {
             "TUZYGENT_CONSULT_ONLY",
         ]
         .iter()
-        .map(|k| format!("{k}={}", env.get(*k).map(String::as_str).unwrap_or_default()))
+        .map(|k| {
+            format!(
+                "{k}={}",
+                env.get(*k).map(String::as_str).unwrap_or_default()
+            )
+        })
         .collect::<Vec<_>>()
         .join(" ")
     }
@@ -170,11 +175,7 @@ impl CoordinatePromptOps for KernelOperator {
         lines.join("\n")
     }
 
-    fn make_engine_input(
-        prompt: String,
-        system_context: String,
-        working_dir: &str,
-    ) -> EngineInput {
+    fn make_engine_input(prompt: String, system_context: String, working_dir: &str) -> EngineInput {
         EngineInput {
             prompt_or_command: prompt,
             system_context,

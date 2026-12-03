@@ -64,7 +64,10 @@ fn match_bearer_or_basic(text: &str, bytes: &[u8], i: usize) -> Option<(usize, u
                     b.is_ascii_alphanumeric() || b == b'+' || b == b'/' || b == b'='
                 });
                 if b64_end - b64_start >= 4
-                    && !bytes.get(b64_end).map(|b| is_token_byte(*b)).unwrap_or(false)
+                    && !bytes
+                        .get(b64_end)
+                        .map(|b| is_token_byte(*b))
+                        .unwrap_or(false)
                 {
                     return Some((b64_start, b64_end));
                 }
@@ -76,7 +79,11 @@ fn match_bearer_or_basic(text: &str, bytes: &[u8], i: usize) -> Option<(usize, u
 
 impl PatternScanners for RedactOps {
     fn left_word_boundary(bytes: &[u8], idx: usize) -> bool {
-        idx == 0 || bytes.get(idx - 1).map(|b| !is_word_byte(*b)).unwrap_or(true)
+        idx == 0
+            || bytes
+                .get(idx - 1)
+                .map(|b| !is_word_byte(*b))
+                .unwrap_or(true)
     }
 
     fn right_word_boundary(bytes: &[u8], idx: usize) -> bool {
@@ -116,7 +123,9 @@ impl PatternScanners for RedactOps {
         while let Some((_, body_s, body_e, close_e)) = Self::find_pem_span(text, pos) {
             out.push_str(text.get(pos..body_s).unwrap_or_default());
             out.push('\n');
-            out.push_str(&mask_secret(text.get(body_s..body_e).unwrap_or_default().trim()));
+            out.push_str(&mask_secret(
+                text.get(body_s..body_e).unwrap_or_default().trim(),
+            ));
             out.push('\n');
             out.push_str(text.get(body_e..close_e).unwrap_or_default());
             pos = close_e;
@@ -137,7 +146,9 @@ impl PatternScanners for RedactOps {
             if text.is_char_boundary(i) && Self::left_word_boundary(bytes, i) {
                 if let Some((tok_start, tok_end)) = match_bearer_or_basic(text, bytes, i) {
                     out.push_str(text.get(last..tok_start).unwrap_or_default());
-                    out.push_str(&mask_secret(text.get(tok_start..tok_end).unwrap_or_default()));
+                    out.push_str(&mask_secret(
+                        text.get(tok_start..tok_end).unwrap_or_default(),
+                    ));
                     last = tok_end;
                     i = tok_end;
                     continue;
@@ -215,8 +226,9 @@ impl PatternScanners for RedactOps {
         while i < bytes.len() {
             if bytes.get(i..i + 2) == Some(b"--") {
                 let name_start = i + 2;
-                let name_end =
-                    Self::scan_while(bytes, name_start, |b| b.is_ascii_alphanumeric() || b == b'-');
+                let name_end = Self::scan_while(bytes, name_start, |b| {
+                    b.is_ascii_alphanumeric() || b == b'-'
+                });
                 let flag_name = text
                     .get(name_start..name_end)
                     .unwrap_or_default()
@@ -226,7 +238,11 @@ impl PatternScanners for RedactOps {
                     let has_sep = if bytes.get(p) == Some(&b'=') {
                         p += 1;
                         true
-                    } else if bytes.get(p).map(|b| b.is_ascii_whitespace()).unwrap_or(false) {
+                    } else if bytes
+                        .get(p)
+                        .map(|b| b.is_ascii_whitespace())
+                        .unwrap_or(false)
+                    {
                         p = Self::scan_while(bytes, p, |b| b.is_ascii_whitespace());
                         true
                     } else {
@@ -240,7 +256,9 @@ impl PatternScanners for RedactOps {
                             let val_end = Self::scan_while(bytes, p, is_token_byte);
                             if val_end > p {
                                 out.push_str(text.get(last..p).unwrap_or_default());
-                                out.push_str(&mask_secret(text.get(p..val_end).unwrap_or_default()));
+                                out.push_str(&mask_secret(
+                                    text.get(p..val_end).unwrap_or_default(),
+                                ));
                                 last = val_end;
                                 i = val_end;
                                 continue;
@@ -281,7 +299,9 @@ impl PatternScanners for RedactOps {
                             let sec_start = after_scheme + colon_rel + 1;
                             let sec_end = after_scheme + at_rel;
                             if let Some(secret) = text.get(sec_start..sec_end) {
-                                if !secret.is_empty() && !secret.contains('«') && !secret.contains('»')
+                                if !secret.is_empty()
+                                    && !secret.contains('«')
+                                    && !secret.contains('»')
                                 {
                                     out.push_str(text.get(last..sec_start).unwrap_or_default());
                                     out.push_str(&mask_secret(secret));

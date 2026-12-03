@@ -229,8 +229,12 @@ mod tests {
 
     #[test]
     fn test_tmux_session_lifecycle_if_available() -> Result<(), String> {
-        if !TmuxSessionManager::is_available() {
-            println!("tmux not installed; skipping test.");
+        // GitHub-hosted CI does not install tmux. Skip instead of failing, and
+        // do not create sessions when CI=true even if a tmux binary is present.
+        if std::env::var_os("CI").is_some() || !TmuxSessionManager::is_available() {
+            println!(
+                "skipped: tmux session lifecycle needs a local tmux server; not run in CI or when tmux is absent"
+            );
             return Ok(());
         }
 

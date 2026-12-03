@@ -76,7 +76,10 @@ mod tests {
     fn test_budget_for_128k_window() {
         let budget = ContextBudget::default_enterprise();
         assert_eq!(budget.max_model_window_tokens, 128_000);
-        assert!(budget.working_context_tokens > 50_000, "128k window working context should be generous");
+        assert!(
+            budget.working_context_tokens > 50_000,
+            "128k window working context should be generous"
+        );
         assert!(budget.summary_target_tokens >= 1200);
         assert!(budget.inline_growth_tokens > 10_000);
     }
@@ -85,8 +88,14 @@ mod tests {
     fn test_budget_for_small_window_preserves_floor() {
         let budget = ContextBudget::for_window(4_000);
         assert_eq!(budget.max_model_window_tokens, 4_000);
-        assert_eq!(budget.working_context_tokens, 2000, "Should preserve 2000 floor");
-        assert_eq!(budget.summary_target_tokens, 1200, "Should clamp to minimum 1200");
+        assert_eq!(
+            budget.working_context_tokens, 2000,
+            "Should preserve 2000 floor"
+        );
+        assert_eq!(
+            budget.summary_target_tokens, 1200,
+            "Should clamp to minimum 1200"
+        );
     }
 
     #[test]
@@ -94,6 +103,11 @@ mod tests {
         let budget = ContextBudget::for_window(64_000);
         assert!(budget.working_context_tokens > budget.history_room_tokens);
         assert!(budget.inline_growth_tokens > 0);
-        assert!(budget.working_context_tokens + budget.history_room_tokens + budget.inline_growth_tokens <= 64_000);
+        assert!(
+            budget.working_context_tokens
+                + budget.history_room_tokens
+                + budget.inline_growth_tokens
+                <= 64_000
+        );
     }
 }

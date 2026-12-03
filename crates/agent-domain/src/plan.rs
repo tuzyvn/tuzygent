@@ -228,7 +228,11 @@ mod tests {
     fn test_execution_plan_lifecycle_and_dag_resolution() {
         let mut plan = ExecutionPlan::new("PLAN-001", "Database Migration & Seed");
 
-        plan.add_step(ExecutionPlanStep::new("S1", "Create Tables", "Run migration scripts"));
+        plan.add_step(ExecutionPlanStep::new(
+            "S1",
+            "Create Tables",
+            "Run migration scripts",
+        ));
         plan.add_step(
             ExecutionPlanStep::new("S2", "Seed Initial Users", "Insert seed data")
                 .with_dependency("S1"),

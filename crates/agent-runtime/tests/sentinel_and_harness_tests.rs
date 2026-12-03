@@ -104,7 +104,10 @@ fn repeat_detector_and_execution_loop_guard_enforce_caps() {
     let mut guard = ExecutionLoopGuard::new(cfg);
     assert!(matches!(guard.step_turn(), LoopVerdict::Allow { count: 1 }));
     assert!(matches!(guard.step_turn(), LoopVerdict::Allow { count: 2 }));
-    assert!(matches!(guard.step_turn(), LoopVerdict::Break { count: 3, .. }));
+    assert!(matches!(
+        guard.step_turn(),
+        LoopVerdict::Break { count: 3, .. }
+    ));
 
     assert!(matches!(
         guard.observe_tool_call("s1", "bash", "cat foo"),
@@ -119,9 +122,24 @@ fn repeat_detector_and_execution_loop_guard_enforce_caps() {
         LoopVerdict::Break { count: 3, .. }
     ));
 
-    let v1 = guard.observe_failure("s1", "tool", "read_file", "failed on /tmp/run1/a.txt step 1");
-    let v2 = guard.observe_failure("s1", "tool", "read_file", "failed on /tmp/run2/b.txt step 2");
-    let v3 = guard.observe_failure("s1", "tool", "read_file", "failed on /tmp/run3/c.txt step 3");
+    let v1 = guard.observe_failure(
+        "s1",
+        "tool",
+        "read_file",
+        "failed on /tmp/run1/a.txt step 1",
+    );
+    let v2 = guard.observe_failure(
+        "s1",
+        "tool",
+        "read_file",
+        "failed on /tmp/run2/b.txt step 2",
+    );
+    let v3 = guard.observe_failure(
+        "s1",
+        "tool",
+        "read_file",
+        "failed on /tmp/run3/c.txt step 3",
+    );
     assert!(matches!(v1, LoopVerdict::Allow { count: 1 }));
     assert!(matches!(v2, LoopVerdict::Warn { count: 2, .. }));
     assert!(matches!(v3, LoopVerdict::Break { count: 3, .. }));
@@ -132,7 +150,12 @@ fn repeat_detector_and_execution_loop_guard_enforce_caps() {
 
     guard.settle_scope("s1");
     assert!(matches!(
-        guard.observe_failure("s1", "tool", "read_file", "failed on /tmp/run4/d.txt step 4"),
+        guard.observe_failure(
+            "s1",
+            "tool",
+            "read_file",
+            "failed on /tmp/run4/d.txt step 4"
+        ),
         LoopVerdict::Allow { count: 1 }
     ));
 }

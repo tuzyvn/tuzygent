@@ -327,10 +327,19 @@ impl DurableMemoryStore {
         let redacted = agent_domain::redact_secrets_in_text(directive.trim());
         let entry = format!("\n<!-- observed: {date_str} | status: active -->\n{redacted}\n");
 
-        let need_header = !fs::metadata(&self.user_file).await.is_ok_and(|m| m.len() > 0);
-        let mut file = fs::OpenOptions::new().create(true).append(true).open(&self.user_file).await?;
+        let need_header = !fs::metadata(&self.user_file)
+            .await
+            .is_ok_and(|m| m.len() > 0);
+        let mut file = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&self.user_file)
+            .await?;
         if need_header {
-            file.write_all(b"# USER DIRECTIVES\n\nStable user preferences and operational directives:\n").await?;
+            file.write_all(
+                b"# USER DIRECTIVES\n\nStable user preferences and operational directives:\n",
+            )
+            .await?;
         }
 
         file.write_all(entry.as_bytes()).await?;

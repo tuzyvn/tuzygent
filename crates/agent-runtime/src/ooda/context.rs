@@ -136,7 +136,10 @@ pub(crate) async fn record_episode_memory(
     match tokio::task::spawn_blocking(move || {
         let _ = memory.record_episode(&task_id, &episode, all_passed);
         if all_passed && verif_len > 0 {
-            let basis = format!("Passed {} automated verifications on task {}", verif_len, task_id);
+            let basis = format!(
+                "Passed {} automated verifications on task {}",
+                verif_len, task_id
+            );
             let _ = memory.record_competence(&title, &basis);
         }
         Ok::<(), anyhow::Error>(())

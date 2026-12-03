@@ -1,9 +1,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use agent_domain::{
-    CompetenceEntry, LearningStrategy, MetacognitionProfile,
-};
+use agent_domain::{CompetenceEntry, LearningStrategy, MetacognitionProfile};
 use anyhow::Result;
 use chrono::Utc;
 
@@ -12,7 +10,10 @@ use super::service::MemoryService;
 impl MemoryService {
     /// Returns the directory where human-auditable metacognition files live for this persona.
     pub fn metacognition_dir(&self) -> PathBuf {
-        let parent = self.path.parent().unwrap_or_else(|| std::path::Path::new("."));
+        let parent = self
+            .path
+            .parent()
+            .unwrap_or_else(|| std::path::Path::new("."));
         parent.join(&self.project).join(&self.persona)
     }
 
@@ -65,7 +66,11 @@ impl MemoryService {
         let mut profile = self.load_metacognition()?;
         let now = Utc::now();
 
-        if let Some(existing) = profile.competencies.iter_mut().find(|c| c.claim.eq_ignore_ascii_case(claim.trim())) {
+        if let Some(existing) = profile
+            .competencies
+            .iter_mut()
+            .find(|c| c.claim.eq_ignore_ascii_case(claim.trim()))
+        {
             existing.verification_basis = basis.trim().to_string();
             existing.updated_at = now;
         } else {
@@ -80,11 +85,20 @@ impl MemoryService {
     }
 
     /// Records an actionable trigger-action strategy ("WHEN ... ALWAYS / NEVER ...").
-    pub fn record_strategy(&self, trigger: &str, action: &str, workaround: Option<&str>) -> Result<()> {
+    pub fn record_strategy(
+        &self,
+        trigger: &str,
+        action: &str,
+        workaround: Option<&str>,
+    ) -> Result<()> {
         let mut profile = self.load_metacognition()?;
         let now = Utc::now();
 
-        if let Some(existing) = profile.strategies.iter_mut().find(|s| s.trigger_condition.eq_ignore_ascii_case(trigger.trim())) {
+        if let Some(existing) = profile
+            .strategies
+            .iter_mut()
+            .find(|s| s.trigger_condition.eq_ignore_ascii_case(trigger.trim()))
+        {
             existing.imperative_action = action.trim().to_string();
             existing.workaround = workaround.map(|w| w.trim().to_string());
             existing.updated_at = now;
@@ -108,7 +122,8 @@ mod tests {
     #[test]
     fn test_memory_service_metacognition_lifecycle() {
         let tmp = std::env::temp_dir().join(format!("meta_test_{}", uuid::Uuid::new_v4().simple()));
-        let service = MemoryService::open(&tmp, "test_proj", "secops").expect("open memory service");
+        let service =
+            MemoryService::open(&tmp, "test_proj", "secops").expect("open memory service");
 
         // Initially empty
         let initial = service.load_metacognition().expect("load initial");
@@ -117,7 +132,10 @@ mod tests {
 
         // Record a verified competence
         service
-            .record_competence("Subprocess sandboxing with timeout", "Automated exit code & stdout test")
+            .record_competence(
+                "Subprocess sandboxing with timeout",
+                "Automated exit code & stdout test",
+            )
             .expect("record competence");
 
         // Record a strategy
@@ -132,9 +150,15 @@ mod tests {
         // Reload and verify
         let loaded = service.load_metacognition().expect("reload metacognition");
         assert_eq!(loaded.competencies.len(), 1);
-        assert_eq!(loaded.competencies[0].claim, "Subprocess sandboxing with timeout");
+        assert_eq!(
+            loaded.competencies[0].claim,
+            "Subprocess sandboxing with timeout"
+        );
         assert_eq!(loaded.strategies.len(), 1);
-        assert_eq!(loaded.strategies[0].trigger_condition, "handling untrusted user skills");
+        assert_eq!(
+            loaded.strategies[0].trigger_condition,
+            "handling untrusted user skills"
+        );
 
         // Check files on disk
         let dir = service.metacognition_dir();

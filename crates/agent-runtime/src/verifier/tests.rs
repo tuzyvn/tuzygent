@@ -1,5 +1,3 @@
-#![cfg(test)]
-
 use agent_domain::VerificationSpec;
 use std::path::Path;
 

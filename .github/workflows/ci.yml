@@ -1,0 +1,74 @@
+# Workspace CI for the seven edition-2021 crates.
+# Toolchain is pinned in rust-toolchain.toml (1.89.0, same minor as the
+# Dockerfile's rust:1.89 image).
+#
+# External tools are intentionally not installed on the runner:
+# - bubblewrap: the live overlay test is #[ignore] (user namespaces are not
+#   provisioned here). Command-line construction tests do not execute bwrap.
+# - docker: the runner's daemon is not used unless tuzygent-engine:latest is
+#   already local. CI does not pull that image, so command execution falls
+#   back to host. Tests that only build docker argv do not start containers.
+# - tmux: the session-lifecycle test returns early when CI is set or tmux is
+#   absent, so a missing tmux server is not a failure.
+# - Ollama and engine CLIs (codex, claude, antigravity) and
+#   scripts/stackpilot_mcp_smoke.sh need a local model or StackPilot endpoint.
+#   They are not part of `cargo test` and are not invoked here.
+# - git is provided by actions/checkout and is used by worktree/update tests.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  fmt:
+    name: rustfmt
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+  clippy:
+    name: clippy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: rust-1.89
+          cache-on-failure: true
+      - name: Clippy (warnings are errors)
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+  test:
+    name: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: rust-1.89
+          cache-on-failure: true
+      - name: Workspace tests
+        run: cargo test --workspace --locked

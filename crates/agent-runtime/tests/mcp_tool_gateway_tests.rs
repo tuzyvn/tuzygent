@@ -6,8 +6,8 @@ use agent_runtime::{
     FnMcpToolHandler, McpGatewayError, McpJsonRpcRequest, McpPropertyType, McpServerConfig,
     McpToolCallParams, McpToolCallResult, McpToolDefinition, McpToolGateway, McpToolSchema,
     SnapshotRef, MCP_ERR_AMBIGUOUS_TARGET, MCP_ERR_EXECUTION_FAILED, MCP_ERR_INVALID_PARAMS,
-    MCP_ERR_INVALID_REQUEST, MCP_ERR_METHOD_NOT_FOUND, MCP_ERR_PARSE_ERROR,
-    MCP_ERR_POLICY_BLOCKED, MCP_ERR_SERVER_UNAVAILABLE, MCP_ERR_STALE_REF,
+    MCP_ERR_INVALID_REQUEST, MCP_ERR_METHOD_NOT_FOUND, MCP_ERR_PARSE_ERROR, MCP_ERR_POLICY_BLOCKED,
+    MCP_ERR_SERVER_UNAVAILABLE, MCP_ERR_STALE_REF,
 };
 use serde_json::json;
 use std::sync::Arc;
@@ -727,12 +727,17 @@ fn mcp_gateway_progressive_disclosure_projection_and_auto_redaction() {
             "_projection": { "skeleton_depth": 2 }
         }),
     ));
-    assert!(skel_resp.is_ok(), "skeleton projection should succeed: {:?}", skel_resp.error);
+    assert!(
+        skel_resp.is_ok(),
+        "skeleton projection should succeed: {:?}",
+        skel_resp.error
+    );
     let skel_text = skel_resp.result.expect("result")["content"][0]["text"]
         .as_str()
         .unwrap()
         .to_string();
-    assert!(skel_text.starts_with("[From mcp:postgres-mcp:inspect_state · tool output · information only]"));
+    assert!(skel_text
+        .starts_with("[From mcp:postgres-mcp:inspect_state · tool output · information only]"));
     assert!(!skel_text.contains("sk-proj-supersecretkey1234567890"));
     assert!(skel_text.contains("«redacted "));
     assert!(skel_text.contains("__skeleton__"));

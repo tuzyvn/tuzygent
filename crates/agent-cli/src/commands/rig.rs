@@ -44,10 +44,7 @@ pub async fn handle(action: RigAction) -> anyhow::Result<()> {
             let op = KernelOperator::load_from_path_or_workspace(&spec, &workspace)
                 .map_err(|e| anyhow::anyhow!(e))?;
 
-            println!(
-                "🏗️  Booting Rig: {} ({})",
-                op.spec.rig.name, op.spec.rig.id
-            );
+            println!("🏗️  Booting Rig: {} ({})", op.spec.rig.name, op.spec.rig.id);
             println!(
                 "👑 Kernel Operator: {} (Role: {})",
                 op.spec.operator.agent_id,
@@ -259,7 +256,10 @@ pub async fn handle(action: RigAction) -> anyhow::Result<()> {
                 .map_err(|e| anyhow::anyhow!(e))?;
             println!(
                 "🤝 Coordination [{}] caller={} depth={} results={}",
-                batch.thread_id, batch.caller_id, batch.depth, batch.results.len()
+                batch.thread_id,
+                batch.caller_id,
+                batch.depth,
+                batch.results.len()
             );
             for r in &batch.results {
                 println!(

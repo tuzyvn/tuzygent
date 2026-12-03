@@ -27,7 +27,12 @@ mod tests {
 
     #[test]
     fn test_dashboard_html_not_empty() {
-        assert!(!DASHBOARD_HTML.is_empty());
+        // Length, not `is_empty`: the embedded page is a string constant, and
+        // clippy denies `const_is_empty` on `include_str!` under `-D warnings`.
+        assert!(
+            DASHBOARD_HTML.len() > 100,
+            "embedded dashboard must include the static page"
+        );
     }
 
     #[test]

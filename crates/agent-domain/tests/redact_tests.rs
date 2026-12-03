@@ -32,7 +32,9 @@ fn holds_credential_detects_provider_tokens_and_pem_only() {
     assert!(holds_credential(&openai));
     assert!(holds_credential(&aws));
     assert!(holds_credential(pem));
-    assert!(!holds_credential("password: leave blank unless using a vault"));
+    assert!(!holds_credential(
+        "password: leave blank unless using a vault"
+    ));
     assert!(!holds_credential("const key = 'placeholder';"));
 }
 
@@ -46,9 +48,8 @@ fn redact_secrets_in_text_masks_tokens_headers_assignments_flags_urls_and_is_ide
     let assign = "CUSTOM_KEY=val1 password: not_masked_short api_token=abcdef1234567890";
     let safe_utf8 = "Khóa tiếng Việt không bị lỗi cắt ký tự và api_key=validSecret12345";
 
-    let combined = format!(
-        "{openai}\n{bearer}\n{basic}\n{url}\n{flag}\n{assign}\n{safe_utf8}\nhotkey=Ctrl+C"
-    );
+    let combined =
+        format!("{openai}\n{bearer}\n{basic}\n{url}\n{flag}\n{assign}\n{safe_utf8}\nhotkey=Ctrl+C");
 
     let first_pass = redact_secrets_in_text(&combined);
     assert!(!first_pass.contains("secret1234567890abcdef"));

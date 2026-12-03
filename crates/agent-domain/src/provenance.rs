@@ -53,7 +53,8 @@ impl ProvenanceEnvelope {
 }
 
 const BRACKET_LIKE: &[char] = &[
-    '[', ']', '［', '］', '【', '】', '〔', '〕', '〖', '〗', '〘', '〙', '〚', '〛', '⟦', '⟧', '⁅', '⁆', '⦋', '⦌',
+    '[', ']', '［', '］', '【', '】', '〔', '〕', '〖', '〗', '〘', '〙', '〚', '〛', '⟦', '⟧',
+    '⁅', '⁆', '⦋', '⦌',
 ];
 
 const DOT_LIKE: &[char] = &['·', '‧', '・', '･', '⋅', '∙', '•'];
@@ -170,8 +171,8 @@ fn is_close_bracket(ch: char) -> bool {
 }
 
 fn escape_single_line_note(line: &str) -> String {
-    let stripped = line
-        .trim_start_matches(|c: char| c.is_whitespace() || INVISIBLE_LEADING.contains(&c));
+    let stripped =
+        line.trim_start_matches(|c: char| c.is_whitespace() || INVISIBLE_LEADING.contains(&c));
     let mut chars = stripped.chars();
     let Some(first) = chars.next() else {
         return line.to_string();

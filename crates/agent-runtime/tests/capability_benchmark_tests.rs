@@ -130,10 +130,8 @@ async fn capability_benchmark_stale_ref_recovery_skeleton_reduction_and_dry_run(
     );
 
     // 3. Capability: Workflow dry_run catches type mismatch before execution
-    let orchestrator = WorkflowOrchestrator::new(
-        temp_dir.to_str().unwrap(),
-        temp_dir.to_str().unwrap(),
-    );
+    let orchestrator =
+        WorkflowOrchestrator::new(temp_dir.to_str().unwrap(), temp_dir.to_str().unwrap());
     let bad_wf: WorkflowDefinition = serde_json::from_value(json!({
         "id": "bench-wf",
         "name": "Typed Edge Bench",

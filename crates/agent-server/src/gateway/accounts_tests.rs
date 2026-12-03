@@ -20,11 +20,17 @@ fn create_test_state() -> Result<AppState, Box<dyn std::error::Error>> {
 sandbox_driver = "host"
 "#,
     )?;
-    let vault = Arc::new(agent_engine::AccountVault::new_with_dir(temp_dir.join("vault")));
+    let vault = Arc::new(agent_engine::AccountVault::new_with_dir(
+        temp_dir.join("vault"),
+    ));
     let task_store = Arc::new(agent_runtime::SqliteTaskStore::memory()?);
     let workspace_str = temp_dir.to_str().ok_or("utf-8 conversion error")?;
     let task_service = Arc::new(agent_runtime::TaskService::new(
-        task_store, workspace_str, 2, None, None,
+        task_store,
+        workspace_str,
+        2,
+        None,
+        None,
     ));
 
     Ok(AppState {
@@ -79,7 +85,10 @@ async fn test_gateway_account_profile_sanitization() -> Result<(), Box<dyn std::
         extra_env: HashMap::new(),
     };
     let google_res = add_account_handler(State(state.clone()), Json(google_req)).await;
-    assert!(matches!(google_res, Err((axum::http::StatusCode::BAD_REQUEST, _))));
+    assert!(matches!(
+        google_res,
+        Err((axum::http::StatusCode::BAD_REQUEST, _))
+    ));
 
     let req = AddAccountReq {
         engine: "codex".to_string(),
@@ -122,12 +131,9 @@ async fn test_reset_account_handler_reports_reset_and_missing_accounts(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let state = create_test_state()?;
     register_test_account(&state, "codex", "reset-me")?;
-    state.vault.mark_cooldown(
-        &AccountEngineKind::Codex,
-        "reset-me",
-        60,
-        "test cooldown",
-    );
+    state
+        .vault
+        .mark_cooldown(&AccountEngineKind::Codex, "reset-me", 60, "test cooldown");
 
     let reset = reset_account_handler(
         State(state.clone()),

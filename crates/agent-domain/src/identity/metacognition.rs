@@ -124,7 +124,10 @@ impl MetacognitionProfile {
         if !self.strategies.is_empty() {
             section.push_str("## Learned Execution Strategies\n");
             for s in &self.strategies {
-                section.push_str(&format!("- WHEN {} => {}\n", s.trigger_condition, s.imperative_action));
+                section.push_str(&format!(
+                    "- WHEN {} => {}\n",
+                    s.trigger_condition, s.imperative_action
+                ));
             }
         }
 
@@ -190,7 +193,8 @@ impl MetacognitionProfile {
             if trimmed.starts_with("- WHEN ") {
                 current_trigger = Some(trimmed.trim_start_matches("- WHEN ").trim().to_string());
             } else if let Some(trigger) = current_trigger.take() {
-                if !trimmed.is_empty() && !trimmed.starts_with('#') && !trimmed.starts_with("<!--") {
+                if !trimmed.is_empty() && !trimmed.starts_with('#') && !trimmed.starts_with("<!--")
+                {
                     profile.strategies.push(LearningStrategy {
                         trigger_condition: trigger,
                         imperative_action: trimmed.to_string(),
@@ -238,10 +242,16 @@ mod tests {
 
         let roundtrip = MetacognitionProfile::parse_from_markdown("developer", &comp_md, &strat_md);
         assert_eq!(roundtrip.competencies.len(), 1);
-        assert_eq!(roundtrip.competencies[0].claim, "Rust Clean Architecture design");
+        assert_eq!(
+            roundtrip.competencies[0].claim,
+            "Rust Clean Architecture design"
+        );
         assert_eq!(roundtrip.boundaries.len(), 1);
         assert_eq!(roundtrip.strategies.len(), 1);
-        assert_eq!(roundtrip.strategies[0].trigger_condition, "running shell commands on Windows");
+        assert_eq!(
+            roundtrip.strategies[0].trigger_condition,
+            "running shell commands on Windows"
+        );
 
         let prompt_injection = profile.format_prompt_injection();
         assert!(prompt_injection.contains("Core Competencies & Limits"));

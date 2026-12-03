@@ -49,10 +49,7 @@ async fn with_history_buffer_shares_single_buffer_with_every_shard() {
         matches!(service.buffer(), Some(GatewayBuffer::Single(buffer)) if Arc::ptr_eq(buffer, &history))
     );
 
-    service
-        .resolve_model_resilient("codex")
-        .await
-        .unwrap();
+    service.resolve_model_resilient("codex").await.unwrap();
     assert_eq!(history.snapshot(), vec!["codex"]);
 }
 
@@ -72,10 +69,7 @@ async fn with_sharded_history_buffer_shares_sharded_buffer_with_every_shard() {
         matches!(service.buffer(), Some(GatewayBuffer::Sharded(buffer)) if Arc::ptr_eq(buffer, &history))
     );
 
-    service
-        .resolve_model_resilient("codex")
-        .await
-        .unwrap();
+    service.resolve_model_resilient("codex").await.unwrap();
     assert_eq!(history.snapshot().len(), 1);
     assert_eq!(history.total_pushed(), 1);
 }
@@ -84,19 +78,12 @@ async fn with_sharded_history_buffer_shares_sharded_buffer_with_every_shard() {
 async fn resolve_model_cached_caches_success_and_returns_invalid_model_error() {
     let service = ShardedResilientGatewayService::new(4).with_cache(32);
 
-    let first = service
-        .resolve_model_cached("codex/gpt-4o")
-        .await;
-    let second = service
-        .resolve_model_cached("codex/gpt-4o")
-        .await;
+    let first = service.resolve_model_cached("codex/gpt-4o").await;
+    let second = service.resolve_model_cached("codex/gpt-4o").await;
     assert_eq!(first, second);
     assert_eq!(
         first,
-        Ok((
-            AccountEngineKind::Codex,
-            Some("gpt-4o".to_string())
-        ))
+        Ok((AccountEngineKind::Codex, Some("gpt-4o".to_string())))
     );
     assert!(matches!(
         service.resolve_model_cached("invalid_engine_model").await,

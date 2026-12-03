@@ -19,7 +19,10 @@ impl SnapshotRef {
     ) -> Result<Self, String> {
         let snapshot_id = snapshot_id.into();
         let target_id = target_id.into();
-        if snapshot_id.trim().is_empty() || snapshot_id.contains(':') || snapshot_id.contains(char::is_whitespace) {
+        if snapshot_id.trim().is_empty()
+            || snapshot_id.contains(':')
+            || snapshot_id.contains(char::is_whitespace)
+        {
             return Err(format!(
                 "Invalid snapshot_id '{}' in SnapshotRef: must be non-empty without ':' or whitespace",
                 snapshot_id
