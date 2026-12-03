@@ -1,6 +1,6 @@
 # Workspace CI for the seven edition-2021 crates.
-# Toolchain is pinned in rust-toolchain.toml (1.89.0, same minor as the
-# Dockerfile's rust:1.89 image).
+# rust-toolchain.toml tracks the stable channel. The Docker builder uses
+# rust:slim-bookworm (latest stable, bookworm) so the minor is not pinned.
 #
 # External tools are intentionally not installed on the runner:
 # - bubblewrap: the live overlay test is #[ignore] (user namespaces are not
@@ -41,6 +41,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
+          toolchain: stable
           components: rustfmt
       - name: Check formatting
         run: cargo fmt --all -- --check
@@ -52,10 +53,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
+          toolchain: stable
           components: clippy
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: rust-1.89
+          shared-key: rust-stable
           cache-on-failure: true
       - name: Clippy (warnings are errors)
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
@@ -66,9 +68,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: rust-1.89
+          shared-key: rust-stable
           cache-on-failure: true
       - name: Workspace tests
         run: cargo test --workspace --locked
