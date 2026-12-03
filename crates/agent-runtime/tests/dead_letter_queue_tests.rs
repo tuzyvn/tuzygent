@@ -1,4 +1,4 @@
-use agent_domain::{Priority, TaskStatus};
+use agent_domain::{Priority, Task, TaskId, TaskStatus};
 use agent_engine::{ComputeEngine, EngineError, EngineInput, EngineKind, EngineOutput};
 use agent_runtime::{SqliteTaskStore, TaskService};
 use async_trait::async_trait;
@@ -10,6 +10,27 @@ fn unique_temp_dir() -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!("dlq_test_{}", uuid::Uuid::new_v4()));
     let _ = std::fs::create_dir_all(&dir);
     dir
+}
+
+/// Poll until the background dispatch records the expected state.
+/// A fixed sleep races the worker under parallel `cargo test`.
+async fn wait_for_task(
+    service: &TaskService,
+    task_id: &TaskId,
+    ready: impl Fn(&Task) -> bool,
+) -> Task {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    loop {
+        let task = service
+            .get_task(task_id)
+            .await
+            .expect("task store readable")
+            .expect("task exists");
+        if ready(&task) || tokio::time::Instant::now() >= deadline {
+            return task;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
 }
 
 struct MockSuccessEngine;
@@ -73,13 +94,10 @@ async fn test_poison_task_isolated_to_dead_letter_queue_after_repeated_failures(
 
     // 1st dispatch -> fails once (failure_count = 1 < 2)
     service.dispatch(task_id.clone(), engine.clone());
-    tokio::time::sleep(Duration::from_millis(300)).await;
-
-    let task_1 = service
-        .get_task(&task_id)
-        .await
-        .unwrap()
-        .expect("Task exists");
+    let task_1 = wait_for_task(&service, &task_id, |task| {
+        matches!(task.status, TaskStatus::Failed { .. }) && task.failure_count == 1
+    })
+    .await;
     assert!(
         matches!(task_1.status, TaskStatus::Failed { .. }),
         "First failure should result in Failed status, got: {:?}",
@@ -93,13 +111,10 @@ async fn test_poison_task_isolated_to_dead_letter_queue_after_repeated_failures(
     // Retry task -> 2nd dispatch -> reaches threshold 2 -> isolated to Dead-Letter Queue
     let retried = service.retry_task(&task_id, engine.clone()).await.unwrap();
     assert!(retried, "Retry should succeed for Failed task");
-    tokio::time::sleep(Duration::from_millis(300)).await;
-
-    let task_2 = service
-        .get_task(&task_id)
-        .await
-        .unwrap()
-        .expect("Task exists");
+    let task_2 = wait_for_task(&service, &task_id, |task| {
+        matches!(task.status, TaskStatus::Quarantined { .. }) && task.failure_count == 2
+    })
+    .await;
     assert!(
         matches!(task_2.status, TaskStatus::Quarantined { .. }),
         "Second failure should isolate task into Quarantined (Dead-Letter Queue), got: {:?}",
@@ -149,19 +164,25 @@ async fn test_dead_letter_queue_isolation_unblocks_remaining_queue() {
     // Dispatch normal task
     service.dispatch(normal_id.clone(), success_engine);
 
-    // Wait for both to be processed through the queue
-    tokio::time::sleep(Duration::from_millis(600)).await;
-
-    let poison_task = service
-        .get_task(&poison_id)
-        .await
-        .unwrap()
-        .expect("poison task exists");
-    let normal_task = service
-        .get_task(&normal_id)
-        .await
-        .unwrap()
-        .expect("normal task exists");
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    let (poison_task, normal_task) = loop {
+        let poison_task = service
+            .get_task(&poison_id)
+            .await
+            .unwrap()
+            .expect("poison task exists");
+        let normal_task = service
+            .get_task(&normal_id)
+            .await
+            .unwrap()
+            .expect("normal task exists");
+        let poison_done = matches!(poison_task.status, TaskStatus::Quarantined { .. });
+        let normal_done = normal_task.status == TaskStatus::Completed;
+        if (poison_done && normal_done) || tokio::time::Instant::now() >= deadline {
+            break (poison_task, normal_task);
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
 
     // Poison task must be quarantined in Dead-Letter Queue
     assert!(
@@ -236,10 +257,7 @@ async fn test_dead_letter_queue_query_and_release_lifecycle() {
         .unwrap();
     assert!(released);
 
-    tokio::time::sleep(Duration::from_millis(300)).await;
-
-    // t1 should now be completed
-    let t1_after = service.get_task(&t1).await.unwrap().expect("t1 exists");
+    let t1_after = wait_for_task(&service, &t1, |task| task.status == TaskStatus::Completed).await;
     assert_eq!(t1_after.status, TaskStatus::Completed);
     assert_eq!(t1_after.failure_count, 0);
     assert_eq!(service.count_quarantined_tasks().await.unwrap(), 0);
@@ -316,13 +334,10 @@ async fn test_topic_20261106_013a3a_dead_letter_queue_and_poison_task_isolation(
 
     // 1st dispatch for poison task -> failure_count = 1
     service.dispatch(poison_id.clone(), poison_engine.clone());
-    tokio::time::sleep(Duration::from_millis(300)).await;
-
-    let p1 = service
-        .get_task(&poison_id)
-        .await
-        .unwrap()
-        .expect("p1 exists");
+    let p1 = wait_for_task(&service, &poison_id, |task| {
+        matches!(task.status, TaskStatus::Failed { .. }) && task.failure_count == 1
+    })
+    .await;
     assert_eq!(p1.failure_count, 1);
     assert!(matches!(p1.status, TaskStatus::Failed { .. }));
     assert!(!service.is_quarantined(&poison_id).await.unwrap());
@@ -333,13 +348,10 @@ async fn test_topic_20261106_013a3a_dead_letter_queue_and_poison_task_isolation(
         .await
         .unwrap();
     assert!(retried);
-    tokio::time::sleep(Duration::from_millis(300)).await;
-
-    let p2 = service
-        .get_task(&poison_id)
-        .await
-        .unwrap()
-        .expect("p2 exists");
+    let p2 = wait_for_task(&service, &poison_id, |task| {
+        task.is_quarantined() && task.failure_count == 2
+    })
+    .await;
     assert_eq!(p2.failure_count, 2);
     assert!(p2.is_quarantined());
     assert!(service.is_quarantined(&poison_id).await.unwrap());
@@ -347,13 +359,10 @@ async fn test_topic_20261106_013a3a_dead_letter_queue_and_poison_task_isolation(
 
     // Verify healthy task now dispatches and completes smoothly
     service.dispatch(healthy_id.clone(), healthy_engine.clone());
-    tokio::time::sleep(Duration::from_millis(300)).await;
-
-    let healthy_task = service
-        .get_task(&healthy_id)
-        .await
-        .unwrap()
-        .expect("healthy exists");
+    let healthy_task = wait_for_task(&service, &healthy_id, |task| {
+        task.status == TaskStatus::Completed
+    })
+    .await;
     assert_eq!(healthy_task.status, TaskStatus::Completed);
 
     // Operator inspects DLQ
@@ -367,13 +376,10 @@ async fn test_topic_20261106_013a3a_dead_letter_queue_and_poison_task_isolation(
         .await
         .unwrap();
     assert!(released);
-    tokio::time::sleep(Duration::from_millis(300)).await;
-
-    let p_fixed = service
-        .get_task(&poison_id)
-        .await
-        .unwrap()
-        .expect("p_fixed exists");
+    let p_fixed = wait_for_task(&service, &poison_id, |task| {
+        task.status == TaskStatus::Completed
+    })
+    .await;
     assert_eq!(p_fixed.status, TaskStatus::Completed);
     assert_eq!(p_fixed.failure_count, 0);
     assert_eq!(service.count_quarantined_tasks().await.unwrap(), 0);
