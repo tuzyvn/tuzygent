@@ -4,6 +4,10 @@ version.workspace = true
 edition.workspace = true
 authors.workspace = true
 license.workspace = true
+repository.workspace = true
+description = "Compute drivers for AI CLIs, local models, and tmux"
+keywords.workspace = true
+categories.workspace = true
 
 [lints]
 workspace = true
