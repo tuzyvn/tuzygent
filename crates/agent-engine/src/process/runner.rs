@@ -67,9 +67,27 @@ pub async fn run_process_with_limit(
         .kill_on_drop(true);
     #[cfg(unix)]
     cmd.process_group(0);
-    let mut child = cmd
-        .spawn()
-        .map_err(|e| EngineError::ProcessFailed(e.to_string()))?;
+    // ETXTBSY is transient: a script or binary can still be open for write
+    // (or freshly published) when exec starts. A short retry keeps that from
+    // failing the command.
+    let mut child = None;
+    for attempt in 0..5 {
+        match cmd.spawn() {
+            Ok(spawned) => {
+                child = Some(spawned);
+                break;
+            }
+            Err(error)
+                if error.kind() == std::io::ErrorKind::ExecutableFileBusy && attempt + 1 < 5 =>
+            {
+                tokio::time::sleep(Duration::from_millis(25)).await;
+            }
+            Err(error) => return Err(EngineError::ProcessFailed(error.to_string())),
+        }
+    }
+    let mut child = child.ok_or_else(|| {
+        EngineError::ProcessFailed("executable was busy and could not be started".into())
+    })?;
     #[cfg(unix)]
     let group = ProcessGroup(child.id());
     let stdout = child

@@ -75,11 +75,9 @@ impl IdleWatchdog {
 
     /// Ghi nhận công cụ (tool) kết thúc
     pub fn exit_tool(&self) {
-        // fetch_update is the stable equivalent of AtomicU64::try_update
-        // (try_update needs rustc 1.91+; the workspace toolchain is 1.89).
         let _ = self
             .in_flight_tools
-            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |val| {
+            .try_update(Ordering::SeqCst, Ordering::SeqCst, |val| {
                 Some(val.saturating_sub(1))
             });
         self.mark_activity();

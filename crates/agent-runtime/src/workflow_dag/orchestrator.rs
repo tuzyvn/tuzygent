@@ -194,17 +194,16 @@ impl WorkflowOrchestrator {
                     warnings.push(format!("toolNode '{}' has no command configured", node.id));
                 }
             }
-            "subWorkflowNode" => {
+            "subWorkflowNode"
                 if node
                     .data
                     .sub_workflow_id
                     .as_deref()
                     .unwrap_or("")
                     .trim()
-                    .is_empty()
-                {
-                    errors.push(format!("MissingSubWorkflowId on node '{}'", node.id));
-                }
+                    .is_empty() =>
+            {
+                errors.push(format!("MissingSubWorkflowId on node '{}'", node.id));
             }
             _ => {}
         }
