@@ -23,6 +23,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from memory_bridge import load_lessons, record_lesson
 from version_manager import release_and_push
 
+# Pending topics only. Completed history is docs/backlog/ARCHIVE.md.
+# Still-blocked P2 items that are not in the active plan are docs/backlog/DEFERRED.md.
+# topic_generator.read_recorded_topics() reads all three so discovery does not
+# append a title that was moved out of this file. Blocks containing COMPLETED
+# or BLOCKED are skipped; only `PENDING_RESEARCH` is runnable.
 RESEARCH_BACKLOG = Path("RESEARCH_BACKLOG.md")
 IMPROVEMENT_PLAN = Path("IMPROVEMENT_PLAN.md")
 

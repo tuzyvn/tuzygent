@@ -25,7 +25,8 @@ case "${MODE}" in
     python3 harness/researcher.py --continuous "${@:2}"
     ;;
   --discover|-d)
-    # Tự động quét mã nguồn và sinh đề tài nghiên cứu mới vào RESEARCH_BACKLOG.md
+    # Quét mã nguồn và ghi đề tài mới vào RESEARCH_BACKLOG.md.
+    # Tiêu đề đã có trong ARCHIVE.md hoặc DEFERRED.md không bị thêm lại.
     python3 harness/topic_generator.py "${@:2}"
     ;;
   --brainstorm)
