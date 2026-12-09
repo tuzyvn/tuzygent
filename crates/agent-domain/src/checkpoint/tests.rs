@@ -48,8 +48,8 @@ fn test_checkpoint_metadata_creation_and_sanitization() {
         cp.subtasks[0].output_excerpt.as_deref(),
         Some("step 1 completed output")
     );
-    assert_eq!(cp.subtasks[1].status, TaskStatus::Queued);
-    assert_eq!(cp.subtasks[1].output_excerpt, None);
+    assert!(matches!(&cp.subtasks[1].status, TaskStatus::WaitingApproval { reason } if reason.starts_with("Interrupted execution")));
+    assert_eq!(cp.subtasks[1].output_excerpt.as_deref(), Some("partial step 2 output"));
     assert_eq!(cp.subtasks[2].status, TaskStatus::Queued);
     assert!(cp.is_valid());
 }
@@ -243,7 +243,8 @@ fn fork_for_task_rewinds_or_sanitizes_independent_copy() {
         .unwrap();
     assert_eq!(sanitized.metadata.task_id, sanitized_task_id);
     assert_eq!(sanitized.subtasks[0].status, TaskStatus::Completed);
-    assert_eq!(sanitized.subtasks[1].status, TaskStatus::Queued);
+    assert!(matches!(sanitized.subtasks[1].status, TaskStatus::WaitingApproval { .. }));
+    assert_eq!(sanitized.subtasks[1].output_excerpt.as_deref(), Some("partial output"));
     assert!(sanitized.verify_integrity().is_ok());
 
     let mut changed_fork = fork;
@@ -255,6 +256,27 @@ fn fork_for_task_rewinds_or_sanitizes_independent_copy() {
         source.fork_for_task(TaskId::new(), Some(0)),
         Err(CheckpointIntegrityError::CorruptedState(_))
     ));
+}
+
+#[test]
+fn old_checkpoint_without_routing_fields_keeps_its_checksum() {
+    let cp = TaskCheckpoint::new(TaskId::new(), vec![SubTask::new("one", "one", "run", "check")]);
+    let json = serde_json::to_string(&cp).unwrap();
+    assert!(!json.contains("work_type"));
+    assert!(!json.contains("required_tools"));
+    let restored: TaskCheckpoint = serde_json::from_str(&json).unwrap();
+    assert!(restored.verify_integrity().is_ok());
+}
+
+#[test]
+fn rewind_does_not_retry_uncertain_steps_before_the_requested_step() {
+    let mut first = SubTask::new("one", "one", "run", "check");
+    first.status = TaskStatus::Executing;
+    let mut checkpoint = TaskCheckpoint::new(TaskId::new(), vec![first, SubTask::new("two", "two", "run", "check")]);
+    checkpoint.rewind_to_step(2).unwrap();
+    assert!(matches!(checkpoint.subtasks[0].status, TaskStatus::WaitingApproval { .. }));
+    assert_eq!(checkpoint.subtasks[1].status, TaskStatus::Queued);
+    assert!(checkpoint.verify_integrity().is_ok());
 }
 
 #[test]
@@ -275,4 +297,22 @@ fn verify_integrity_reports_last_completed_subtask_id_mismatch() {
             actual_last: Some("st-1".into()),
         })
     );
+}
+
+#[test]
+fn operator_resume_requeues_interrupted_steps_and_keeps_completed_ones() {
+    let mut done = SubTask::new("one", "one", "run", "check");
+    done.status = TaskStatus::Completed;
+    let mut interrupted = SubTask::new("two", "two", "run", "check");
+    interrupted.status = TaskStatus::Executing;
+    interrupted.output_excerpt = Some("partial".into());
+    let mut cp = TaskCheckpoint::new(TaskId::new(), vec![done, interrupted]);
+    cp.sanitize_for_resume();
+    assert!(matches!(cp.subtasks[1].status, TaskStatus::WaitingApproval { .. }));
+
+    cp.reconcile_for_operator_resume();
+    assert_eq!(cp.subtasks[0].status, TaskStatus::Completed);
+    assert_eq!(cp.subtasks[1].status, TaskStatus::Queued);
+    assert_eq!(cp.subtasks[1].output_excerpt, None);
+    assert!(cp.verify_integrity().is_ok());
 }

@@ -16,6 +16,10 @@ pub fn default_sandbox_image() -> String {
     "tuzygent-engine:latest".into()
 }
 
+pub fn default_max_parallel_subtasks() -> usize {
+    4
+}
+
 pub fn default_true() -> bool {
     true
 }
@@ -30,6 +34,10 @@ pub struct DefaultsConfig {
     pub sandbox_driver: String,
     #[serde(default = "default_sandbox_image")]
     pub sandbox_image: String,
+    /// How many subtasks the plan marks as independent may call their engine at once.
+    /// `1` runs every subtask in order.
+    #[serde(default = "default_max_parallel_subtasks")]
+    pub max_parallel_subtasks: usize,
 }
 
 impl Default for DefaultsConfig {
@@ -39,6 +47,7 @@ impl Default for DefaultsConfig {
             timeout_seconds: default_timeout(),
             sandbox_driver: default_sandbox(),
             sandbox_image: default_sandbox_image(),
+            max_parallel_subtasks: default_max_parallel_subtasks(),
         }
     }
 }
@@ -51,6 +60,17 @@ mod tests {
     #[test]
     fn default_engine_name_is_antigravity() {
         assert_eq!(default_engine_name(), "antigravity");
+    }
+
+    #[test]
+    fn max_parallel_subtasks_defaults_to_four_and_reads_workspace_toml() {
+        let mut config = crate::config::EnginesConfig::default();
+        assert_eq!(config.defaults.max_parallel_subtasks, 4);
+        config
+            .merge_toml("[defaults]\nmax_parallel_subtasks = 1\n")
+            .unwrap();
+        assert_eq!(config.defaults.max_parallel_subtasks, 1);
+        assert_eq!(config.defaults.timeout_seconds, 300);
     }
 
     #[test]

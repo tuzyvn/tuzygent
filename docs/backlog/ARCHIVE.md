@@ -4,6 +4,7 @@ Chuyển khỏi `RESEARCH_BACKLOG.md` ngày 2026-12-03.
 
 - Giữ nguyên trạng thái hoàn thành: 358
 - Sửa trạng thái sau khi đối chiếu `main`: 87
+- Đóng ngày 2026-12-06 vì `agent-server::gateway` đã bị gỡ: 2
 
 Lý do sửa, theo nhóm:
 
@@ -3177,3 +3178,19 @@ Lý do sửa, theo nhóm:
 - **Đối chiếu**: crates/agent-runtime/src/mcp_gateway/types.rs còn 83 dòng, dưới ngưỡng 350 mà topic_generator đang dùng (lúc ghi backlog: 400 dòng).
 - **Lý do cần nghiên cứu**: Tệp crates/agent-runtime/src/mcp_gateway/types.rs có độ dài 400 dòng (vượt ngưỡng P90 là 350 dòng của toàn bộ dự án). Điều này làm tăng độ phức tạp nhận thức và khó khăn khi kiểm thử đơn vị độc lập.
 - **Tiêu chuẩn nghiệm thu**: Tách các struct, impl, hoặc handlers trong crates/agent-runtime/src/mcp_gateway/types.rs thành các submodule chuyên biệt theo nguyên tắc đơn nhiệm.
+
+### [P2] TOPIC-20261106-2314f0: Kiểm chứng Bất biến Trạng thái & Property-Based Contract cho module agent-server::gateway
+- **Phân loại**: `Feature Expansion / State Invariant & Contract Verification`
+- **Trạng thái**: `COMPLETED` ✅ (2026-12-06 - module đã gỡ)
+- **Đối chiếu**: `agent-server::gateway` đã bị gỡ khỏi Tuzygent cùng Account Vault vì trái điều khoản sử dụng của provider; đề tài không còn đối tượng.
+- **Lý do cần nghiên cứu**: Xác định và kiểm tra các điều kiện bất biến (state invariants, idempotency, serialization roundtrip, boundary contracts) cho `agent-server::gateway` với đầu vào biên và trạng thái bất thường.
+- **Tiêu chuẩn nghiệm thu**: Viết bộ test kiểm chứng bất biến trạng thái và ranh giới dữ liệu cho `agent-server::gateway`, bảo đảm không xảy ra trạng thái không hợp lệ hoặc panic.
+- **Đối chiếu 2026-12-03**: Chưa có bộ test property/invariant đúng tiêu chuẩn nghiệm thu (repo không dùng proptest/quickcheck).
+
+### [P2] TOPIC-20261106-4a68ef: Cơ chế Backpressure, Giới hạn Tài nguyên & Chống cạn kiệt bộ nhớ cho agent-server::gateway
+- **Phân loại**: `Feature Expansion / Resource Bounding & Backpressure`
+- **Trạng thái**: `COMPLETED` ✅ (2026-12-06 - module đã gỡ)
+- **Đối chiếu**: `agent-server::gateway` đã bị gỡ khỏi Tuzygent cùng Account Vault vì trái điều khoản sử dụng của provider; đề tài không còn đối tượng.
+- **Lý do cần nghiên cứu**: Bảo vệ `agent-server::gateway` trước các đầu vào kích thước lớn hoặc tần suất gọi đột biến bằng cơ chế bounded capacity, timeout tường minh và từ chối sớm có kiểm soát.
+- **Tiêu chuẩn nghiệm thu**: Bổ sung giới hạn kích thước/số lượng an toàn và viết test TDD chứng minh `agent-server::gateway` xử lý mượt mà khi vượt ngưỡng tài nguyên.
+- **Đối chiếu 2026-12-03**: Chưa thấy giới hạn dung lượng kèm test vượt ngưỡng đúng tiêu chuẩn nghiệm thu của từng module.

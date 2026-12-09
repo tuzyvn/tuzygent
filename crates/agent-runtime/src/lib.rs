@@ -11,6 +11,7 @@ pub mod ooda;
 pub use ooda as ooda_loop;
 pub mod operator;
 pub mod processtree;
+pub mod refinement;
 pub mod report_queue;
 pub mod sandbox;
 pub mod sentinel;
@@ -63,6 +64,10 @@ pub use operator::{
     TeammateTurnResult, DEFAULT_MAX_COORDINATION_DEPTH, MAX_COORDINATE_BOTS,
 };
 pub use processtree::ProcessTreeController;
+pub use refinement::{
+    ArtifactEvaluator, ArtifactRefiner, EngineArtifactRefiner, EngineCriticPanel,
+    MonotonicRefinementEngine, RefinementOutcome, RefinementRoundRecord, RefinementStopReason,
+};
 pub use report_queue::{TerminalReportKind, TerminalReportStore, TerminalTaskReport};
 pub use sandbox::{
     command_sandbox, expand_home, filter_sandbox_env_whitelist, inject_agent_brief,
@@ -89,9 +94,11 @@ pub use tournament::{
 pub use verifier::TaskVerifier;
 pub use watchdog::{IdleWatchdog, MonotonicClock};
 pub use workflow_dag::{
-    execute_agent_node, execute_approval_node, execute_consensus_gate_node, execute_node,
-    execute_router_node, execute_sub_workflow_node, execute_tool_node, execute_trigger_node,
-    validate_workflow, DryRunReport, NodeExecutionContext, NodeExecutionOutcome, WorkflowDag,
+    enforce_runtime_output_contract, execute_agent_node, execute_approval_node,
+    execute_consensus_gate_node, execute_grounding_gate_node, execute_node,
+    execute_refinement_node, execute_router_node, execute_sub_workflow_node, execute_tool_node,
+    execute_trigger_node, validate_workflow, DryRunReport, NodeExecutionContext,
+    NodeExecutionOutcome, OrchestratedSynthesisConfig, ParallelBranchSpec, WorkflowDag,
     WorkflowDefinition, WorkflowEdge, WorkflowNode, WorkflowNodeData, WorkflowNodeExecutionResult,
     WorkflowOrchestrator, WorkflowPortType, WorkflowRunReport, WorkflowTimelineEvent,
 };

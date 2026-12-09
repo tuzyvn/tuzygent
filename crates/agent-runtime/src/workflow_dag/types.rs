@@ -91,6 +91,26 @@ pub struct WorkflowNodeData {
     pub input_contract: Option<WorkflowPortType>,
     #[serde(default, alias = "output_contract", rename = "outputContract")]
     pub output_contract: Option<WorkflowPortType>,
+    #[serde(default, alias = "critic_engine", rename = "criticEngine")]
+    pub critic_engine: Option<String>,
+    #[serde(default, alias = "critic_model", rename = "criticModel")]
+    pub critic_model: Option<String>,
+    #[serde(default, alias = "refiner_engine", rename = "refinerEngine")]
+    pub refiner_engine: Option<String>,
+    #[serde(default, alias = "refiner_model", rename = "refinerModel")]
+    pub refiner_model: Option<String>,
+    #[serde(default, alias = "rubric_axes", rename = "rubricAxes")]
+    pub rubric_axes: Option<Vec<String>>,
+    #[serde(default, alias = "refinement_policy", rename = "refinementPolicy")]
+    pub refinement_policy: Option<agent_domain::RefinementPolicy>,
+    #[serde(default, alias = "grounding_policy", rename = "groundingPolicy")]
+    pub grounding_policy: Option<agent_domain::GroundingPolicy>,
+    #[serde(default, alias = "source_node", rename = "sourceNode")]
+    pub source_node: Option<String>,
+    #[serde(default, alias = "registry_node", rename = "registryNode")]
+    pub registry_node: Option<String>,
+    #[serde(default, alias = "goal_prompt", rename = "goalPrompt")]
+    pub goal_prompt: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -135,6 +155,36 @@ impl WorkflowNode {
     pub fn with_quorum_threshold(mut self, threshold: f64) -> Self {
         self.data.quorum_threshold = Some(threshold);
         self
+    }
+
+    pub fn refinement_loop(
+        id: impl Into<String>,
+        rubric_axes: Vec<String>,
+        policy: agent_domain::RefinementPolicy,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            node_type: "refinementNode".to_string(),
+            data: WorkflowNodeData {
+                rubric_axes: (!rubric_axes.is_empty()).then_some(rubric_axes),
+                refinement_policy: Some(policy),
+                ..Default::default()
+            },
+        }
+    }
+
+    pub fn grounding_gate(
+        id: impl Into<String>,
+        policy: agent_domain::GroundingPolicy,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            node_type: "groundingGateNode".to_string(),
+            data: WorkflowNodeData {
+                grounding_policy: Some(policy),
+                ..Default::default()
+            },
+        }
     }
 }
 

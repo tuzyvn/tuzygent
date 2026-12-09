@@ -116,8 +116,6 @@ async fn authenticated_task_delegates_to_codex_via_rest() -> Result<(), Box<dyn 
         ),
     )?;
     let bus = InterAgentBus::new(32);
-    let temp_vault =
-        std::env::temp_dir().join(format!("test_vault_{}", uuid::Uuid::new_v4().simple()));
     let task_store = Arc::new(agent_runtime::SqliteTaskStore::memory()?);
     let workspace_str = workspace
         .to_str()
@@ -134,7 +132,6 @@ async fn authenticated_task_delegates_to_codex_via_rest() -> Result<(), Box<dyn 
             supervisor: Arc::new(AgentSupervisor::new(bus.clone())),
             bus,
             workspace: workspace_str.into(),
-            vault: Arc::new(agent_engine::AccountVault::new_with_dir(temp_vault)),
             task_service,
             metrics: Arc::new(crate::metrics::ResilientMetricsService::default()),
         },
@@ -277,9 +274,6 @@ async fn manual_review_endpoint_requires_auth_and_current_revision() {
             supervisor: Arc::new(AgentSupervisor::new(bus.clone())),
             bus,
             workspace: "/tmp".into(),
-            vault: Arc::new(agent_engine::AccountVault::new_with_dir(
-                std::env::temp_dir().join(format!("vault-{}", uuid::Uuid::new_v4())),
-            )),
             task_service: service,
             metrics: Arc::new(crate::metrics::ResilientMetricsService::default()),
         },
@@ -359,9 +353,6 @@ async fn cancel_task_endpoint_cancels_queued_task_and_requires_auth() {
             supervisor: Arc::new(AgentSupervisor::new(bus.clone())),
             bus,
             workspace: "/tmp".into(),
-            vault: Arc::new(agent_engine::AccountVault::new_with_dir(
-                std::env::temp_dir().join(format!("vault-{}", uuid::Uuid::new_v4())),
-            )),
             task_service: service,
             metrics: Arc::new(crate::metrics::ResilientMetricsService::default()),
         },
@@ -628,9 +619,6 @@ async fn approve_task_handler_rejects_a_task_that_is_not_waiting_for_approval() 
             supervisor: Arc::new(AgentSupervisor::new(bus.clone())),
             bus,
             workspace: "/tmp".into(),
-            vault: Arc::new(agent_engine::AccountVault::new_with_dir(
-                std::env::temp_dir().join(format!("vault-{}", uuid::Uuid::new_v4())),
-            )),
             task_service: service,
             metrics: Arc::new(crate::metrics::ResilientMetricsService::default()),
         },

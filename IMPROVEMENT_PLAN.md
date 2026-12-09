@@ -4,6 +4,8 @@ Tên cũ của dự án là AgentCore. Đường dẫn và số dòng trong các
 
 Ngày đánh giá: 04/11/2026. Phạm vi: mã nguồn hiện tại của cả 7 crate, bao gồm các thay đổi chưa commit ở account, gateway và memory. Đây là đề xuất triển khai; chưa thay đổi logic ứng dụng.
 
+> **Cập nhật 06/12/2026:** Account Vault, xoay vòng tài khoản và gateway `/v1/chat/completions` đã bị gỡ khỏi Tuzygent vì trái điều khoản sử dụng của provider. Các mục bên dưới nói về account/gateway chỉ còn giá trị lịch sử.
+
 ## Kết luận
 
 Nên tập trung vào độ tin cậy của việc thực thi: áp dụng chính sách nhất quán, xác minh kết quả thật, lưu trạng thái và phục hồi task. Cấu trúc 7 crate và trait `ComputeEngine` hiện tại đủ làm nền tảng cho hướng này.

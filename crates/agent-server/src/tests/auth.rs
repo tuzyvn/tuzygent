@@ -27,9 +27,6 @@ async fn health_is_public_and_every_api_route_requires_auth(
         ("POST", "/api/v1/agents"),
         ("POST", "/api/v1/tasks/run"),
         ("GET", "/api/v1/ws"),
-        ("GET", "/v1/models"),
-        ("POST", "/v1/chat/completions"),
-        ("GET", "/api/v1/auth/accounts"),
     ] {
         let response = app()?
             .oneshot(

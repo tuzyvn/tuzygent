@@ -21,6 +21,8 @@ mod tests {
             binary_path: Some("/usr/bin/runner".into()),
             args: vec!["--model".into(), "{prompt}".into()],
             model: Some("model-v1".into()),
+            base_url: None,
+            credential_profile: None,
             interactive_fallback: Some("tmux".into()),
             output_parser: Some("json".into()),
             env: [("MODE".into(), "safe".into())].into(),

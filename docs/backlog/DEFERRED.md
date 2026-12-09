@@ -543,13 +543,6 @@ Muốn chạy lại một mục, chuyển trạng thái về `PENDING_RESEARCH` 
 - **Tiêu chuẩn nghiệm thu**: Viết bộ test kiểm chứng bất biến trạng thái và ranh giới dữ liệu cho `agent-server::dashboard_html`, bảo đảm không xảy ra trạng thái không hợp lệ hoặc panic.
 - **Đối chiếu 2026-12-03**: Chưa có bộ test property/invariant đúng tiêu chuẩn nghiệm thu (repo không dùng proptest/quickcheck).
 
-### [P2] TOPIC-20261106-2314f0: Kiểm chứng Bất biến Trạng thái & Property-Based Contract cho module agent-server::gateway
-- **Phân loại**: `Feature Expansion / State Invariant & Contract Verification`
-- **Trạng thái**: `BLOCKED` ⚠️ (2026-11-06 20:39:36 UTC - Thất bại 2 lần liên tiếp - chuyển sang P0 Bugfix)
-- **Lý do cần nghiên cứu**: Xác định và kiểm tra các điều kiện bất biến (state invariants, idempotency, serialization roundtrip, boundary contracts) cho `agent-server::gateway` với đầu vào biên và trạng thái bất thường.
-- **Tiêu chuẩn nghiệm thu**: Viết bộ test kiểm chứng bất biến trạng thái và ranh giới dữ liệu cho `agent-server::gateway`, bảo đảm không xảy ra trạng thái không hợp lệ hoặc panic.
-- **Đối chiếu 2026-12-03**: Chưa có bộ test property/invariant đúng tiêu chuẩn nghiệm thu (repo không dùng proptest/quickcheck).
-
 ### [P2] TOPIC-20261106-d95063: Kiểm chứng Bất biến Trạng thái & Property-Based Contract cho module agent-server::handlers
 - **Phân loại**: `Feature Expansion / State Invariant & Contract Verification`
 - **Trạng thái**: `BLOCKED` ⚠️ (2026-11-06 20:41:53 UTC - Thất bại 2 lần liên tiếp - chuyển sang P0 Bugfix)
@@ -905,13 +898,6 @@ Muốn chạy lại một mục, chuyển trạng thái về `PENDING_RESEARCH` 
 - **Trạng thái**: `BLOCKED` ⚠️ (2026-11-06 22:06:59 UTC - Thất bại 2 lần liên tiếp - chuyển sang P0 Bugfix)
 - **Lý do cần nghiên cứu**: Bảo vệ `agent-server::dashboard_html` trước các đầu vào kích thước lớn hoặc tần suất gọi đột biến bằng cơ chế bounded capacity, timeout tường minh và từ chối sớm có kiểm soát.
 - **Tiêu chuẩn nghiệm thu**: Bổ sung giới hạn kích thước/số lượng an toàn và viết test TDD chứng minh `agent-server::dashboard_html` xử lý mượt mà khi vượt ngưỡng tài nguyên.
-- **Đối chiếu 2026-12-03**: Chưa thấy giới hạn dung lượng kèm test vượt ngưỡng đúng tiêu chuẩn nghiệm thu của từng module.
-
-### [P2] TOPIC-20261106-4a68ef: Cơ chế Backpressure, Giới hạn Tài nguyên & Chống cạn kiệt bộ nhớ cho agent-server::gateway
-- **Phân loại**: `Feature Expansion / Resource Bounding & Backpressure`
-- **Trạng thái**: `BLOCKED` ⚠️ (2026-11-06 22:08:38 UTC - Thất bại 2 lần liên tiếp - chuyển sang P0 Bugfix)
-- **Lý do cần nghiên cứu**: Bảo vệ `agent-server::gateway` trước các đầu vào kích thước lớn hoặc tần suất gọi đột biến bằng cơ chế bounded capacity, timeout tường minh và từ chối sớm có kiểm soát.
-- **Tiêu chuẩn nghiệm thu**: Bổ sung giới hạn kích thước/số lượng an toàn và viết test TDD chứng minh `agent-server::gateway` xử lý mượt mà khi vượt ngưỡng tài nguyên.
 - **Đối chiếu 2026-12-03**: Chưa thấy giới hạn dung lượng kèm test vượt ngưỡng đúng tiêu chuẩn nghiệm thu của từng module.
 
 ### [P2] TOPIC-20261106-596bef: Cơ chế Backpressure, Giới hạn Tài nguyên & Chống cạn kiệt bộ nhớ cho agent-server::handlers

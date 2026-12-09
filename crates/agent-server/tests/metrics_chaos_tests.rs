@@ -19,10 +19,6 @@ use agent_server::{build_app, AppState};
 
 fn create_metrics_test_app(service: Option<ResilientMetricsService>) -> Router {
     let bus = InterAgentBus::new(16);
-    let temp_vault = std::env::temp_dir().join(format!(
-        "test_vault_metrics_{}",
-        uuid::Uuid::new_v4().simple()
-    ));
     let task_store =
         Arc::new(agent_runtime::SqliteTaskStore::memory().expect("sqlite memory store"));
     let task_service = Arc::new(agent_runtime::TaskService::new(
@@ -35,7 +31,6 @@ fn create_metrics_test_app(service: Option<ResilientMetricsService>) -> Router {
             supervisor: Arc::new(AgentSupervisor::new(bus.clone())),
             bus,
             workspace: "/tmp".into(),
-            vault: Arc::new(agent_engine::AccountVault::new_with_dir(temp_vault)),
             task_service,
             metrics,
         },

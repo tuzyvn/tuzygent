@@ -1,0 +1,179 @@
+use crate::backend::DesktopBackend;
+use crate::messages::BackendCommand;
+use crate::state::UiState;
+use crate::ui::components::{
+    code_frame, inset_frame, page_header, primary_button, secondary_button, section_frame,
+    soft_badge, status_dot,
+};
+use agent_runtime::SandboxMutation;
+use eframe::egui::{self, CornerRadius, Margin, RichText};
+
+pub fn render(ui: &mut egui::Ui, state: &mut UiState, backend: &DesktopBackend) {
+    let p = state.palette.clone();
+    ui.horizontal_wrapped(|ui| {
+        page_header(
+            ui,
+            &p,
+            "Engines, Model Routing & Sandbox Self-Check",
+            "Kiểm tra tình trạng CLI cục bộ và kiểm định bảo mật Bubblewrap/Docker.",
+        );
+        ui.add_space(12.0);
+        if secondary_button(ui, &p, "Làm mới").clicked() {
+            backend.send(BackendCommand::RefreshEngines);
+        }
+        soft_badge(ui, &format!("Sandbox: {}", state.sandbox_driver), p.info, p.info_soft);
+        let sb_toggle = if state.show_dev_tools { "Ẩn Sandbox Self-Check" } else { "Mở Sandbox Self-Check" };
+        if ui.small_button(sb_toggle).clicked() {
+            state.show_dev_tools = !state.show_dev_tools;
+        }
+    });
+    ui.add_space(8.0);
+
+    if state.show_dev_tools {
+        ui.columns(2, |cols| {
+            render_engines_panel(&mut cols[0], state, backend);
+            render_sandbox_panel(&mut cols[1], state, backend);
+        });
+    } else {
+        render_engines_panel(ui, state, backend);
+    }
+}
+
+fn render_engines_panel(ui: &mut egui::Ui, state: &mut UiState, backend: &DesktopBackend) {
+    let p = state.palette.clone();
+    section_frame(&p).show(ui, |ui| {
+            ui.label(RichText::new("Danh sách Engines & Model Routing").strong().color(p.accent));
+            ui.separator();
+            for eng in &state.engines {
+                inset_frame(&p).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal_wrapped(|ui| {
+                        status_dot(ui, if eng.available { p.success } else { p.warning });
+                        soft_badge(
+                            ui,
+                            if eng.available { "READY" } else { "MISSING" },
+                            if eng.available { p.success } else { p.warning },
+                            if eng.available { p.success_soft } else { p.warning_soft },
+                        );
+                        ui.label(RichText::new(&eng.name).strong().color(p.foreground));
+                        if eng.is_default {
+                            soft_badge(ui, "DEFAULT", p.info, p.info_soft);
+                        }
+                        if ui.small_button("Probe").clicked() {
+                            state.probe_engine = eng.name.clone();
+                        }
+                        if ui.small_button("Dùng ở Mission").clicked() {
+                            state.mission_engine = eng.name.clone();
+                            state.status_banner = Some((true, format!("Đã đặt engine mặc định trên Mission: {}", eng.name)));
+                        }
+                    });
+                    ui.label(RichText::new(format!("{}  ·  {}", eng.binary_hint, eng.detail)).size(11.5).color(p.muted));
+                });
+                ui.add_space(4.0);
+            }
+
+            ui.separator();
+            ui.label(RichText::new("Thử nghiệm Probe Engine / Router").strong().color(p.foreground));
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Engine:");
+                ui.add(egui::TextEdit::singleline(&mut state.probe_engine).desired_width(110.0));
+                ui.label("Route hint:");
+                ui.add(egui::TextEdit::singleline(&mut state.probe_route_hint).desired_width(120.0));
+            });
+            ui.add(egui::TextEdit::multiline(&mut state.probe_prompt).desired_rows(2).desired_width(f32::INFINITY));
+            ui.add_space(4.0);
+            if primary_button(ui, &p, "Chạy Probe ▶", !state.probe_engine.trim().is_empty()).clicked() {
+                backend.send(BackendCommand::ProbeEngine {
+                    engine: state.probe_engine.clone(),
+                    prompt: state.probe_prompt.clone(),
+                    route_hint: state.probe_route_hint.clone(),
+                });
+            }
+            if !state.probe_output.is_empty() {
+                ui.add_space(6.0);
+                code_frame(&p).show(ui, |ui| {
+                    egui::ScrollArea::vertical().id_salt("probe_out_scroll").max_height(130.0).show(ui, |ui| {
+                        ui.label(RichText::new(&state.probe_output).monospace().size(11.5).color(p.foreground));
+                    });
+                });
+            }
+        });
+}
+
+fn render_sandbox_panel(ui: &mut egui::Ui, state: &mut UiState, backend: &DesktopBackend) {
+    let p = state.palette.clone();
+    section_frame(&p).show(ui, |ui| {
+            ui.label(RichText::new("Sandbox Self-Check & Kiểm thử cách ly").strong().color(p.accent));
+            ui.label(RichText::new("Kiểm định plan Bubblewrap / Docker trước khi chạy công cụ.").size(12.0).color(p.muted));
+            let labels = [
+                "Sạch (Không đột biến)",
+                "BindRoot (--ro-bind / /)",
+                "SharePid (Mất --unshare-pid)",
+                "ExposeNeverEnv (TUZYGENT_MASTER_KEY)",
+                "SharedTmp (Chia sẻ /tmp host)",
+            ];
+            ui.horizontal_wrapped(|ui| {
+                egui::ComboBox::from_id_salt("sandbox_mutation_combo")
+                    .selected_text(labels[state.sandbox_mutation_idx.min(labels.len() - 1)])
+                    .show_ui(ui, |ui| {
+                        for (i, lbl) in labels.iter().enumerate() {
+                            ui.selectable_value(&mut state.sandbox_mutation_idx, i, *lbl);
+                        }
+                    });
+                if primary_button(ui, &p, "Chạy verify_sandbox_plan", true).clicked() {
+                    let mutation = match state.sandbox_mutation_idx {
+                        1 => Some(SandboxMutation::BindRoot),
+                        2 => Some(SandboxMutation::SharePid),
+                        3 => Some(SandboxMutation::ExposeNeverEnv),
+                        4 => Some(SandboxMutation::SharedTmp),
+                        _ => None,
+                    };
+                    backend.send(BackendCommand::RunSandboxCheck { mutation });
+                }
+            });
+            ui.separator();
+            if let Some(rep) = &state.sandbox_report {
+                ui.horizontal_wrapped(|ui| {
+                    soft_badge(ui, &rep.driver, p.info, p.info_soft);
+                    soft_badge(
+                        ui,
+                        if rep.passed { "PASSED" } else { "FAILED" },
+                        if rep.passed { p.success } else { p.danger },
+                        if rep.passed { p.success_soft } else { p.danger_soft },
+                    );
+                });
+                ui.add_space(6.0);
+                if !rep.checks.is_empty() {
+                    egui::Frame::NONE
+                        .fill(p.success_soft)
+                        .corner_radius(CornerRadius::same(8))
+                        .inner_margin(Margin::same(10))
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.label(RichText::new("Checks đạt chuẩn:").strong().color(p.success));
+                            for c in &rep.checks {
+                                ui.label(RichText::new(format!("✓ {c}")).size(12.0).color(p.success));
+                            }
+                        });
+                }
+                if !rep.failures.is_empty() {
+                    ui.add_space(6.0);
+                    egui::Frame::NONE
+                        .fill(p.danger_soft)
+                        .corner_radius(CornerRadius::same(8))
+                        .inner_margin(Margin::same(10))
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.label(RichText::new("Vi phạm phát hiện:").strong().color(p.danger));
+                            for f in &rep.failures {
+                                ui.label(RichText::new(format!("✗ {f}")).size(12.0).color(p.danger));
+                            }
+                        });
+                }
+            } else {
+                inset_frame(&p).show(ui, |ui| {
+                    ui.label(RichText::new("Nhấn nút để kiểm tra cấu hình Bubblewrap / Docker / Host sandbox.").color(p.muted));
+                });
+            }
+        });
+}

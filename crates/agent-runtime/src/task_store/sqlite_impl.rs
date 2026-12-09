@@ -165,6 +165,20 @@ impl SqliteTaskStore {
     }
 }
 
+/// Run a synchronous SQLite call without stalling the async worker it was awaited on.
+///
+/// On the multi-thread runtime `block_in_place` hands this worker's other tasks to another
+/// thread while the call holds the connection lock. A current-thread runtime cannot do that,
+/// so the call runs inline there, as it did before.
+fn run_blocking<T>(f: impl FnOnce() -> T) -> T {
+    match tokio::runtime::Handle::try_current() {
+        Ok(handle) if handle.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread => {
+            tokio::task::block_in_place(f)
+        }
+        _ => f(),
+    }
+}
+
 #[async_trait]
 impl TaskStore for SqliteTaskStore {
     async fn save_review(
@@ -176,22 +190,22 @@ impl TaskStore for SqliteTaskStore {
         dec: &str,
         revis: &str,
     ) -> Result<bool> {
-        review::save_review(&self.conn, exp, upd, res, rev, dec, revis)
+        run_blocking(|| review::save_review(&self.conn, exp, upd, res, rev, dec, revis))
     }
     async fn get_task_and_result(&self, id: &TaskId) -> Result<Option<(Task, Option<TaskResult>)>> {
-        crud::get_task_and_result(&self.conn, id)
+        run_blocking(|| crud::get_task_and_result(&self.conn, id))
     }
     async fn cancel_task(&self, id: &TaskId) -> Result<bool> {
-        lifecycle::cancel_task(&self.conn, id)
+        run_blocking(|| lifecycle::cancel_task(&self.conn, id))
     }
     async fn finish_task(&self, task: &Task, result: &TaskResult, preserve: bool) -> Result<()> {
-        lifecycle::finish_task(&self.conn, task, result, preserve)
+        run_blocking(|| lifecycle::finish_task(&self.conn, task, result, preserve))
     }
     async fn claim_queued(&self, id: &TaskId) -> Result<Option<Task>> {
-        lifecycle::claim_queued(&self.conn, id)
+        run_blocking(|| lifecycle::claim_queued(&self.conn, id))
     }
     async fn claim_next_queued(&self) -> Result<Option<Task>> {
-        self.claim_next_queued()
+        run_blocking(|| self.claim_next_queued())
     }
     async fn submit_idempotent(
         &self,
@@ -199,10 +213,10 @@ impl TaskStore for SqliteTaskStore {
         key: &str,
         req: &str,
     ) -> Result<IdempotentSubmission> {
-        lifecycle::submit_idempotent(&self.conn, task, key, req)
+        run_blocking(|| lifecycle::submit_idempotent(&self.conn, task, key, req))
     }
     async fn save_task(&self, task: &Task) -> Result<()> {
-        crud::save_task(&self.conn, task)
+        run_blocking(|| crud::save_task(&self.conn, task))
     }
     async fn save_task_with_event(
         &self,
@@ -210,7 +224,7 @@ impl TaskStore for SqliteTaskStore {
         event_type: &str,
         payload: serde_json::Value,
     ) -> Result<crate::task_store::TaskEventRecord> {
-        events::save_task_with_event(&self.conn, task, event_type, &payload)
+        run_blocking(|| events::save_task_with_event(&self.conn, task, event_type, &payload))
     }
     async fn append_task_event(
         &self,
@@ -218,8 +232,10 @@ impl TaskStore for SqliteTaskStore {
         event_type: &str,
         payload: serde_json::Value,
     ) -> Result<crate::task_store::TaskEventRecord> {
-        let conn = schema::acquire_conn(&self.conn);
-        events::append_event(&conn, task_id, event_type, &payload)
+        run_blocking(|| {
+            let conn = schema::acquire_conn(&self.conn);
+            events::append_event(&conn, task_id, event_type, &payload)
+        })
     }
     async fn task_events_after(
         &self,
@@ -227,13 +243,13 @@ impl TaskStore for SqliteTaskStore {
         task_id: Option<&str>,
         limit: usize,
     ) -> Result<Vec<crate::task_store::TaskEventRecord>> {
-        events::task_events_after(&self.conn, after_sequence, task_id, limit)
+        run_blocking(|| events::task_events_after(&self.conn, after_sequence, task_id, limit))
     }
     async fn get_task(&self, id: &TaskId) -> Result<Option<Task>> {
-        crud::get_task(&self.conn, id)
+        run_blocking(|| crud::get_task(&self.conn, id))
     }
     async fn list_tasks(&self, limit: usize, offset: usize) -> Result<Vec<Task>> {
-        crud::list_tasks(&self.conn, limit, offset)
+        run_blocking(|| crud::list_tasks(&self.conn, limit, offset))
     }
     async fn list_tasks_by_status(
         &self,
@@ -241,87 +257,87 @@ impl TaskStore for SqliteTaskStore {
         limit: usize,
         offset: usize,
     ) -> Result<Vec<Task>> {
-        self.list_tasks_by_status(filter, limit, offset)
+        run_blocking(|| self.list_tasks_by_status(filter, limit, offset))
     }
     async fn count_tasks(&self) -> Result<usize> {
-        self.count_tasks()
+        run_blocking(|| self.count_tasks())
     }
     async fn count_tasks_by_status(&self, filter: &str) -> Result<usize> {
-        self.count_tasks_by_status(filter)
+        run_blocking(|| self.count_tasks_by_status(filter))
     }
     async fn delete_task(&self, id: &TaskId) -> Result<bool> {
-        self.delete_task(id)
+        run_blocking(|| self.delete_task(id))
     }
     async fn prune_finished_tasks(&self, older_than_rfc3339: &str) -> Result<usize> {
-        self.prune_finished_tasks(older_than_rfc3339)
+        run_blocking(|| self.prune_finished_tasks(older_than_rfc3339))
     }
     async fn check_integrity(&self) -> Result<bool> {
-        self.check_integrity()
+        run_blocking(|| self.check_integrity())
     }
     async fn is_healthy(&self) -> bool {
-        self.is_healthy()
+        run_blocking(|| self.is_healthy())
     }
     async fn wal_checkpoint(&self) -> Result<()> {
-        self.wal_checkpoint()
+        run_blocking(|| self.wal_checkpoint())
     }
     async fn get_idempotent_task(&self, key: &str) -> Result<Option<TaskId>> {
-        self.get_idempotent_task(key)
+        run_blocking(|| self.get_idempotent_task(key))
     }
     async fn delete_idempotent_key(&self, key: &str) -> Result<bool> {
-        self.delete_idempotent_key(key)
+        run_blocking(|| self.delete_idempotent_key(key))
     }
     async fn clear_all(&self) -> Result<()> {
-        self.clear_all()
+        run_blocking(|| self.clear_all())
     }
     async fn vacuum(&self) -> Result<()> {
-        self.vacuum()
+        run_blocking(|| self.vacuum())
     }
     async fn repair_or_recreate(&self) -> Result<()> {
-        self.repair_or_recreate()
+        run_blocking(|| self.repair_or_recreate())
     }
     async fn save_checkpoint(&self, task_id: &TaskId, subtasks: &[SubTask]) -> Result<()> {
-        crud::save_checkpoint(&self.conn, task_id, subtasks)
+        run_blocking(|| crud::save_checkpoint(&self.conn, task_id, subtasks))
     }
     async fn get_checkpoint(&self, task_id: &TaskId) -> Result<Option<Vec<SubTask>>> {
-        crud::get_checkpoint(&self.conn, task_id)
+        run_blocking(|| crud::get_checkpoint(&self.conn, task_id))
     }
     async fn get_checkpoint_metadata(
         &self,
         task_id: &TaskId,
     ) -> Result<Option<agent_domain::CheckpointMetadata>> {
-        crud::get_checkpoint_metadata(&self.conn, task_id)
+        run_blocking(|| crud::get_checkpoint_metadata(&self.conn, task_id))
     }
     async fn get_task_checkpoint(
         &self,
         task_id: &TaskId,
     ) -> Result<Option<agent_domain::TaskCheckpoint>> {
-        crud::get_task_checkpoint(&self.conn, task_id)
+        run_blocking(|| crud::get_task_checkpoint(&self.conn, task_id))
     }
     async fn save_result(&self, result: &TaskResult) -> Result<()> {
-        results::save_result(&self.conn, result)
+        run_blocking(|| results::save_result(&self.conn, result))
     }
     async fn get_result(&self, task_id: &TaskId) -> Result<Option<TaskResult>> {
-        results::get_result(&self.conn, task_id)
+        run_blocking(|| results::get_result(&self.conn, task_id))
     }
     async fn save_schedule(&self, record: &TaskScheduleRecord) -> Result<()> {
-        self.save_schedule(record)
+        run_blocking(|| self.save_schedule(record))
     }
     async fn get_schedule(&self, schedule_id: &str) -> Result<Option<TaskScheduleRecord>> {
-        self.get_schedule(schedule_id)
+        run_blocking(|| self.get_schedule(schedule_id))
     }
     async fn list_schedules(&self, limit: usize, offset: usize) -> Result<Vec<TaskScheduleRecord>> {
-        self.list_schedules(limit, offset)
+        run_blocking(|| self.list_schedules(limit, offset))
     }
     async fn delete_schedule(&self, schedule_id: &str) -> Result<bool> {
-        self.delete_schedule(schedule_id)
+        run_blocking(|| self.delete_schedule(schedule_id))
     }
     async fn promote_due_delayed_tasks(&self, now: DateTime<Utc>) -> Result<Vec<Task>> {
-        self.promote_due_delayed_tasks(now)
+        run_blocking(|| self.promote_due_delayed_tasks(now))
     }
     async fn trigger_due_cron_schedules(
         &self,
         now: DateTime<Utc>,
     ) -> Result<Vec<(TaskScheduleRecord, Task)>> {
-        self.trigger_due_cron_schedules(now)
+        run_blocking(|| self.trigger_due_cron_schedules(now))
     }
 }

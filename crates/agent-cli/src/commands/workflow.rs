@@ -5,6 +5,7 @@ pub async fn handle(
     workflow_id: String,
     catalog_path: String,
     workspace: String,
+    max_parallelism: usize,
 ) -> anyhow::Result<()> {
     println!(
         "⚡ [Workflow Orchestrator] Nạp catalog từ: {}",
@@ -26,7 +27,8 @@ pub async fn handle(
         wf.name,
         wf.version.as_deref().unwrap_or("1.0.0")
     );
-    let orchestrator = WorkflowOrchestrator::new(&workspace, "personas");
+    let orchestrator =
+        WorkflowOrchestrator::new(&workspace, "personas").with_max_parallelism(max_parallelism);
     let report = orchestrator
         .execute_workflow(&wf, None, "agent-ctl CLI")
         .await?;

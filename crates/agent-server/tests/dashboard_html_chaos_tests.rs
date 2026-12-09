@@ -572,7 +572,7 @@ async fn test_real_socket_choppy_fragmented_delivery() {
     let mut response = String::new();
     stream.read_to_string(&mut response).await.unwrap();
     assert!(response.contains("HTTP/1.1 200 OK"));
-    assert!(response.contains("AgentCore"));
+    assert!(response.contains("Tuzygent Dashboard"));
 }
 
 // =========================================================================
@@ -607,7 +607,7 @@ async fn test_chaos_concurrent_dashboard_requests_under_fault() {
         assert!(html.contains("auth-bar"));
         if status == StatusCode::OK {
             ok_count += 1;
-            assert!(html.contains("AgentCore"));
+            assert!(html.contains("Tuzygent Dashboard"));
         } else {
             fallback_count += 1;
             assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);

@@ -43,6 +43,7 @@ pub use verification::{
 #[derive(Clone)]
 pub struct SubtaskExecutor {
     pub(crate) engine: Arc<dyn ComputeEngine>,
+    pub(crate) model_router: Option<crate::ooda::routing::ModelRouter>,
     pub(crate) guardrail: GuardrailPolicy,
     pub(crate) scratchpad: ScratchpadManager,
     pub(crate) durable: DurableMemoryStore,
@@ -56,7 +57,11 @@ pub struct SubtaskExecutor {
     pub(crate) auto_approve: bool,
     pub(crate) backoff_policy: Option<agent_engine::BackoffPolicy>,
     pub(crate) context_budget: runner::step::ContextBudget,
+    pub(crate) max_parallel_subtasks: usize,
 }
+
+/// How many independent subtasks may call their engine at the same time by default.
+pub const DEFAULT_MAX_PARALLEL_SUBTASKS: usize = 4;
 
 impl SubtaskExecutor {
     #[allow(clippy::too_many_arguments)]
@@ -73,6 +78,7 @@ impl SubtaskExecutor {
     ) -> Self {
         Self {
             engine,
+            model_router: None,
             guardrail,
             scratchpad,
             durable,
@@ -86,7 +92,20 @@ impl SubtaskExecutor {
             auto_approve: false,
             backoff_policy: None,
             context_budget: runner::step::ContextBudget::default_enterprise(),
+            max_parallel_subtasks: DEFAULT_MAX_PARALLEL_SUBTASKS,
         }
+    }
+
+    /// Cap concurrent engine calls for subtasks whose plan declares them independent.
+    /// `1` runs every subtask in order.
+    pub fn with_max_parallel_subtasks(mut self, limit: usize) -> Self {
+        self.max_parallel_subtasks = limit.max(1);
+        self
+    }
+
+    pub fn with_model_router(mut self, router: crate::ooda::routing::ModelRouter) -> Self {
+        self.model_router = Some(router);
+        self
     }
 
     pub fn with_context_budget(mut self, budget: runner::step::ContextBudget) -> Self {
@@ -133,6 +152,10 @@ impl SubtaskExecutor {
     }
 
     pub async fn execute_engine(&self, input: &EngineInput) -> Result<EngineOutput, EngineError> {
+        self.execute_selected(input, self.engine.clone()).await
+    }
+
+    pub async fn execute_selected(&self, input: &EngineInput, engine: Arc<dyn ComputeEngine>) -> Result<EngineOutput, EngineError> {
         let mut service = crate::execution::ExecutionService::new(
             &self.workspace_dir,
             self.sandbox_config.clone(),
@@ -143,7 +166,7 @@ impl SubtaskExecutor {
                 .with_backoff_policy(policy.clone())
                 .with_max_retries(MAX_SUBTASK_RETRIES as usize);
         }
-        service.execute(self.engine.clone(), input).await
+        service.execute(engine, input).await
     }
 
     /// Khởi tạo ScopedScratchpad phân cấp cho subtask hoặc sub-agent được ủy quyền

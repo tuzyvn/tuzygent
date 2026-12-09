@@ -42,7 +42,23 @@ pub async fn handle(args: RunArgs) -> anyhow::Result<()> {
         &engine
     };
 
-    let compute_engine = agent_engine::configured_engine(&config, engine_name, None)?;
+    let model_router = if config.model_routing.enabled {
+        Some(agent_runtime::ooda::routing::ModelRouter::new(
+            config.clone(),
+            if engine.is_empty() {
+                None
+            } else {
+                Some(engine.clone())
+            },
+        ))
+    } else {
+        None
+    };
+    let compute_engine = if let Some(router) = &model_router {
+        router.select("planner", false)?
+    } else {
+        agent_engine::configured_engine(&config, engine_name, None)?
+    };
     println!("⚡ Using engine: {}", compute_engine.engine_kind());
 
     let guardrail = GuardrailPolicy::default_enterprise();
@@ -105,9 +121,15 @@ pub async fn handle(args: RunArgs) -> anyhow::Result<()> {
     let timeout_secs = timeout.unwrap_or(config.defaults.timeout_seconds);
     let ooda = AutonomousOodaLoop::new(compute_engine, guardrail, scratchpad, durable, &workspace)
         .with_timeout_seconds(timeout_secs)
+        .with_max_parallel_subtasks(config.defaults.max_parallel_subtasks)
         .with_sandbox_config(sandbox_cfg)
         .with_bus(cli_bus)
         .with_auto_approve(auto_approve);
+    let ooda = if let Some(router) = model_router {
+        ooda.with_model_router(router)
+    } else {
+        ooda
+    };
     let ooda = if let Some(profile) = profile {
         ooda.with_persona(profile)
     } else {
@@ -120,7 +142,7 @@ pub async fn handle(args: RunArgs) -> anyhow::Result<()> {
     let task_result = ooda
         .run_goal_detailed(&mut task)
         .await
-        .map_err(|e| anyhow::anyhow!(e))?;
+        .map_err(|e| anyhow::anyhow!("Mission did not complete: {e}"))?;
 
     stream_printer.abort();
     println!(

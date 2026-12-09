@@ -2792,7 +2792,7 @@ async fn test_topic_169a18_ooda_tracing_spans() {
         count: AtomicUsize::new(0),
         handler: |input: &EngineInput, call_idx: usize| {
             if input.prompt_or_command.contains("Decompose")
-                || input.prompt_or_command.contains("sequential subtasks")
+                || input.prompt_or_command.contains("Autonomous AI System Architect and Planner")
             {
                 let subtasks_json = r#"[
                     {"id": "ST-1", "title": "Setup", "command_or_prompt": "echo setup", "expected_verification": "exit_code: 0"},

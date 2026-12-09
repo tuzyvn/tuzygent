@@ -94,6 +94,7 @@ pub async fn run_task_handler(
         &state.workspace,
     )
     .with_timeout_seconds(config.defaults.timeout_seconds)
+    .with_max_parallel_subtasks(config.defaults.max_parallel_subtasks)
     .with_sandbox_config(sandbox_cfg)
     .with_bus(state.bus.clone());
 

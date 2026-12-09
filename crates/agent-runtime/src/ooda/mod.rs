@@ -2,6 +2,7 @@ mod context;
 mod decomposition;
 pub mod execution;
 mod lifecycle;
+pub mod routing;
 
 pub use decomposition::GoalDecomposer;
 pub use execution::{
@@ -39,6 +40,7 @@ pub(crate) async fn wait_for_cancellation(token: &Option<Arc<std::sync::atomic::
 /// backtracking (`SubtaskExecutor`), and episode recording.
 pub struct AutonomousOodaLoop {
     pub(crate) engine: Arc<dyn ComputeEngine>,
+    pub(crate) model_router: Option<routing::ModelRouter>,
     pub(crate) guardrail: GuardrailPolicy,
     pub(crate) scratchpad: ScratchpadManager,
     pub(crate) durable: DurableMemoryStore,
@@ -53,6 +55,7 @@ pub struct AutonomousOodaLoop {
     pub(crate) auto_approve: bool,
     pub(crate) backoff_policy: Option<agent_engine::BackoffPolicy>,
     pub(crate) context_budget: Option<crate::ooda::execution::runner::step::ContextBudget>,
+    pub(crate) max_parallel_subtasks: Option<usize>,
 }
 
 impl AutonomousOodaLoop {
@@ -65,6 +68,7 @@ impl AutonomousOodaLoop {
     ) -> Self {
         Self {
             engine,
+            model_router: None,
             guardrail,
             scratchpad,
             durable,
@@ -79,7 +83,19 @@ impl AutonomousOodaLoop {
             auto_approve: false,
             backoff_policy: None,
             context_budget: None,
+            max_parallel_subtasks: None,
         }
+    }
+
+    /// Cap concurrent engine calls for independent subtasks (default 4, `1` = sequential).
+    pub fn with_max_parallel_subtasks(mut self, limit: usize) -> Self {
+        self.max_parallel_subtasks = Some(limit);
+        self
+    }
+
+    pub fn with_model_router(mut self, router: routing::ModelRouter) -> Self {
+        self.model_router = Some(router);
+        self
     }
 
     pub fn with_context_budget(
@@ -164,6 +180,9 @@ impl AutonomousOodaLoop {
             self.bus.clone(),
             self.timeout_seconds,
         );
+        if let Some(ref router) = self.model_router {
+            exec = exec.with_model_router(router.clone());
+        }
         if let Some(ref token) = self.cancellation_token {
             exec = exec.with_cancellation_token(token.clone());
         }
@@ -178,6 +197,9 @@ impl AutonomousOodaLoop {
         }
         if let Some(ref budget) = self.context_budget {
             exec = exec.with_context_budget(*budget);
+        }
+        if let Some(limit) = self.max_parallel_subtasks {
+            exec = exec.with_max_parallel_subtasks(limit);
         }
         exec
     }

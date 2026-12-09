@@ -156,8 +156,6 @@ agent-ctl update --check
 ```text
 harness/
 ├── scenarios/                  # Các kịch bản thử nghiệm thực chiến
-│   ├── 01_security_boundary.json     # Cô lập sandbox & chống lộ secret
-│   ├── 02_account_rotation.json      # Xoay vòng account khi gặp rate limit
 │   ├── 03_memory_persistence.json    # Chống xung đột schema & ghi atomic
 │   └── 04_cli_version_update.json    # Kiểm tra version CLI & lệnh self-update
 ├── evaluators/

@@ -18,10 +18,6 @@ use crate::{build_app, handlers::ws::handle_socket_from, AppState, AuthState};
 
 fn app_with_bus() -> (Router, InterAgentBus) {
     let bus = InterAgentBus::new(16);
-    let temp_vault = std::env::temp_dir().join(format!(
-        "event_test_vault_{}",
-        uuid::Uuid::new_v4().simple()
-    ));
     let task_service = Arc::new(
         agent_runtime::TaskService::new(
             Arc::new(agent_runtime::SqliteTaskStore::memory().unwrap()),
@@ -37,7 +33,6 @@ fn app_with_bus() -> (Router, InterAgentBus) {
             supervisor: Arc::new(AgentSupervisor::new(bus.clone())),
             bus: bus.clone(),
             workspace: "/tmp".into(),
-            vault: Arc::new(agent_engine::AccountVault::new_with_dir(temp_vault)),
             task_service,
             metrics: Arc::new(crate::metrics::ResilientMetricsService::default()),
         },
@@ -50,13 +45,10 @@ fn app_with_bus() -> (Router, InterAgentBus) {
 }
 
 fn state_for(bus: InterAgentBus) -> AppState {
-    let temp_vault =
-        std::env::temp_dir().join(format!("ws_replay_vault_{}", uuid::Uuid::new_v4().simple()));
     AppState {
         supervisor: Arc::new(AgentSupervisor::new(bus.clone())),
         bus,
         workspace: "/tmp".into(),
-        vault: Arc::new(agent_engine::AccountVault::new_with_dir(temp_vault)),
         task_service: Arc::new(agent_runtime::TaskService::new(
             Arc::new(agent_runtime::SqliteTaskStore::memory().unwrap()),
             "/tmp",

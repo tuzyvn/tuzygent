@@ -6,6 +6,25 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 #[tokio::test]
+async fn interrupted_step_is_not_executed_again() {
+    let env = TestEnv::new("interrupted_step");
+    let calls = Arc::new(AtomicUsize::new(0));
+    let captured = calls.clone();
+    let engine = Arc::new(CallbackMockEngine::new(move |_, _| {
+        captured.fetch_add(1, Ordering::SeqCst);
+        Err(EngineError::CliNotFound("unexpected execution".into()))
+    }));
+    let executor = setup_test_executor(engine, None, env.path());
+    let mut task = Task::new("goal", "goal", Priority::Normal);
+    let mut step = SubTask::new("one", "one", "run", "check");
+    step.status = TaskStatus::Executing;
+    task.subtasks.push(step);
+    let result = executor.execute_queue(&mut task, env.path(), "", &mut vec![], &mut String::new()).await.unwrap();
+    assert!(matches!(result, QueueExecutionOutcome::BlockedWaitingApproval { .. }));
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
 async fn test_execute_queue_fatal_cli_not_found_aborts_immediately(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let env = TestEnv::new("test_runner_cli_not_found");

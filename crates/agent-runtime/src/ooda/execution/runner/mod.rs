@@ -8,7 +8,8 @@ pub mod step;
 
 pub use helpers::{build_engine_input, publish_subtask_executing, update_working_context};
 pub use step::{
-    compact_working_context_with_budget, estimate_tokens, execute_single_step,
+    compact_working_context_with_budget, estimate_tokens, execute_prepared_step,
+    execute_single_step,
     handle_subtask_execution_result, resolve_active_system_context,
     resolve_active_system_context_with_budget, QueueExecutionOutcome, StepAction,
     DEFAULT_WORKING_CONTEXT_TOKEN_BUDGET,
@@ -33,6 +34,7 @@ pub async fn execute_queue(
         consecutive_error_break_at: executor.guardrail.max_retries_on_error.max(3),
     };
     let mut loop_guard = crate::sentinel::ExecutionLoopGuard::new(loop_config);
+    let mut prefetched = step::parallel::PrefetchedResults::new();
 
     while subtask_index < task.subtasks.len() {
         // Sentinel Loop Guard: step turn budget enforcement
@@ -56,8 +58,22 @@ pub async fn execute_queue(
             }
         }
 
-        // Resume support: skip already completed subtasks
+        // Resume support: skip completed work and stop on uncertain outcomes.
         if let Some(current_subtask) = task.subtasks.get(subtask_index) {
+            let reason = match &current_subtask.status {
+                TaskStatus::WaitingApproval { reason } => Some(reason.clone()),
+                // A step this run already sent to the engine is ours, not an interrupted one.
+                TaskStatus::Executing if prefetched.contains_key(&current_subtask.id) => None,
+                TaskStatus::Executing | TaskStatus::SelfChecking | TaskStatus::Supplementing { .. } =>
+                    Some("Interrupted execution requires reconciliation before retry".to_string()),
+                _ => None,
+            };
+            if let Some(reason) = reason {
+                task.subtasks[subtask_index].status = TaskStatus::WaitingApproval { reason: reason.clone() };
+                task.status = TaskStatus::WaitingApproval { reason: reason.clone() };
+                executor.checkpoint(task).await?;
+                return Ok(QueueExecutionOutcome::BlockedWaitingApproval { reason });
+            }
             if current_subtask.status == TaskStatus::Completed {
                 info!(
                     "⏩ [OODA] SubTask {} already completed in previous run, skipping.",
@@ -92,6 +108,29 @@ pub async fn execute_queue(
             break;
         }
 
+        let batch = step::parallel::ready_batch(executor, task, subtask_index, &prefetched);
+        if !batch.is_empty() {
+            info!(
+                "⚡ [OODA] Running {} independent subtasks in parallel",
+                batch.len()
+            );
+            step::parallel::prefetch_batch(
+                executor,
+                task,
+                &batch,
+                active_workdir,
+                long_term_ctx,
+                working_context,
+                &mut prefetched,
+            )
+            .await?;
+            // Cancellation during the batch is handled at the top of the loop.
+            if !prefetched.contains_key(&task.subtasks[subtask_index].id) {
+                continue;
+            }
+        }
+        let ready_result = prefetched.remove(&task.subtasks[subtask_index].id);
+
         let mut before_step = task.clone();
         before_step.subtasks[subtask_index].status = TaskStatus::Executing;
         executor.checkpoint(&before_step).await?;
@@ -100,13 +139,15 @@ pub async fn execute_queue(
             _ = crate::ooda::wait_for_cancellation(&executor.cancellation_token) => {
                 let reason = "Canceled by user request".to_string();
                 if let Some(subtask) = task.subtasks.get_mut(subtask_index) {
-                    subtask.status = TaskStatus::Canceled { reason: reason.clone() };
+                    subtask.status = TaskStatus::WaitingApproval {
+                        reason: "Interrupted execution requires reconciliation before retry".into(),
+                    };
                 }
                 task.status = TaskStatus::Canceled { reason: reason.clone() };
                 executor.checkpoint(task).await?;
                 return Ok(QueueExecutionOutcome::Canceled { reason });
             }
-            result = execute_single_step(
+            result = execute_prepared_step(
             executor,
             task,
             subtask_index,
@@ -115,6 +156,7 @@ pub async fn execute_queue(
             working_context,
             all_verifications,
             &mut total_remediations_spawned,
+            ready_result,
             ) => result?,
         };
         executor.checkpoint(task).await?;

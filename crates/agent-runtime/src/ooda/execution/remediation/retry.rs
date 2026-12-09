@@ -57,7 +57,7 @@ pub async fn generate_remediation_subtask(
             prompt_or_command: remediation_prompt,
             system_context: system_context.to_string(),
             working_dir: workdir.to_string_lossy().to_string(),
-            timeout_seconds: executor.timeout_seconds.min(60),
+            timeout_seconds: executor.timeout_seconds,
             on_stream_chunk: None,
             command_sandbox: None,
             on_event: None,

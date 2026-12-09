@@ -5,6 +5,7 @@ use chrono::Utc;
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
+use super::contract::enforce_runtime_output_contract;
 use super::node_executor::{execute_node, NodeExecutionContext, NodeExecutionOutcome};
 use super::types::{
     DryRunReport, WorkflowDefinition, WorkflowNode, WorkflowNodeExecutionResult, WorkflowRunReport,
@@ -12,10 +13,14 @@ use super::types::{
 };
 use super::validation::validate_workflow;
 
+const DEFAULT_MAX_PARALLELISM: usize = 4;
+
 pub struct WorkflowOrchestrator {
     pub(crate) workspace_dir: String,
     pub(crate) _personas_dir: String,
     pub(crate) harness_memory: HarnessMemoryStore,
+    pub(crate) engines: HashMap<String, Arc<dyn ComputeEngine>>,
+    pub(crate) max_parallelism: usize,
 }
 
 impl WorkflowOrchestrator {
@@ -24,7 +29,23 @@ impl WorkflowOrchestrator {
             workspace_dir: workspace_dir.to_string(),
             _personas_dir: personas_dir.to_string(),
             harness_memory: HarnessMemoryStore::new(workspace_dir),
+            engines: HashMap::new(),
+            max_parallelism: DEFAULT_MAX_PARALLELISM,
         }
+    }
+
+    pub fn with_engine(mut self, name: &str, engine: Arc<dyn ComputeEngine>) -> Self {
+        self.engines.insert(name.to_lowercase(), engine);
+        self
+    }
+
+    pub fn with_max_parallelism(mut self, max_parallelism: usize) -> Self {
+        self.max_parallelism = max_parallelism.max(1);
+        self
+    }
+
+    pub fn max_parallelism(&self) -> usize {
+        self.max_parallelism
     }
 
     pub(crate) fn resolve_engine(
@@ -32,12 +53,24 @@ impl WorkflowOrchestrator {
         engine_name: Option<&str>,
         model: Option<&str>,
     ) -> Result<Arc<dyn ComputeEngine>> {
+        if let Some(name) = engine_name.map(str::trim).filter(|s| !s.is_empty()) {
+            if let Some(eng) = self.engines.get(&name.to_lowercase()) {
+                return Ok(eng.clone());
+            }
+        } else if let Some(eng) = self.engines.get("default") {
+            return Ok(eng.clone());
+        }
+
         let config = agent_engine::EnginesConfig::load_hierarchical(Some(std::path::Path::new(
             &self.workspace_dir,
         )));
+        let selected_name = engine_name.unwrap_or(&config.defaults.engine);
+        if let Some(eng) = self.engines.get(&selected_name.to_lowercase()) {
+            return Ok(eng.clone());
+        }
         Ok(agent_engine::configured_engine(
             &config,
-            engine_name.unwrap_or(&config.defaults.engine),
+            selected_name,
             model,
         )?)
     }
@@ -205,6 +238,38 @@ impl WorkflowOrchestrator {
             {
                 errors.push(format!("MissingSubWorkflowId on node '{}'", node.id));
             }
+            "refinementNode" | "monotonicRefinementNode" => {
+                if let Err(e) = self.resolve_engine(
+                    node.data.critic_engine.as_deref().or(node.data.engine.as_deref()),
+                    node.data.critic_model.as_deref().or(node.data.model.as_deref()),
+                ) {
+                    errors.push(format!(
+                        "CriticEngineResolutionFailed on node '{}': {}",
+                        node.id, e
+                    ));
+                }
+                if let Err(e) = self.resolve_engine(
+                    node.data.refiner_engine.as_deref().or(node.data.engine.as_deref()),
+                    node.data.refiner_model.as_deref().or(node.data.model.as_deref()),
+                ) {
+                    errors.push(format!(
+                        "RefinerEngineResolutionFailed on node '{}': {}",
+                        node.id, e
+                    ));
+                }
+            }
+            "groundingGateNode" | "evidenceGateNode" => {
+                if let Some(ref policy) = node.data.grounding_policy {
+                    if !policy.min_coverage_ratio.is_finite()
+                        || !(0.0..=1.0).contains(&policy.min_coverage_ratio)
+                    {
+                        errors.push(format!(
+                            "InvalidGroundingPolicy on node '{}': min_coverage_ratio must be in [0.0, 1.0]",
+                            node.id
+                        ));
+                    }
+                }
+            }
             _ => {}
         }
     }
@@ -232,6 +297,7 @@ impl WorkflowOrchestrator {
             let mut context_state: HashMap<String, serde_json::Value> = HashMap::new();
 
             if let Some(payload) = trigger_payload {
+                context_state.insert("trigger_payload".to_string(), payload.clone());
                 context_state.insert("trigger".to_string(), payload);
             }
 
@@ -268,118 +334,205 @@ impl WorkflowOrchestrator {
                 }
             }
 
-            // Hàng đợi Topological sort
-            let mut queue: VecDeque<String> = VecDeque::new();
-            for (id, deg) in &in_degree {
-                if *deg == 0 {
-                    queue.push_back(id.clone());
-                }
-            }
+            // Hàng đợi Topological sort & điều phối theo wave song song (Fork/Join)
+            let mut ready_queue: VecDeque<String> = in_degree
+                .iter()
+                .filter(|(_, deg)| **deg == 0)
+                .map(|(id, _)| id.clone())
+                .collect();
 
             // Theo dõi phiên chạy của Agent trước đó để chuyển giao ngữ cảnh chéo engine (Cross-Engine Handoff)
             let mut last_agent_execution: Option<(String, String)> = None;
 
-            while let Some(current_id) = queue.pop_front() {
-                let node = match node_map.get(&current_id) {
-                    Some(n) => *n,
-                    None => continue,
-                };
+            while !ready_queue.is_empty() {
+                let mut wave: Vec<String> = ready_queue.drain(..).collect();
+                wave.sort();
 
-                let node_label = node
-                    .data
-                    .label
-                    .clone()
-                    .unwrap_or_else(|| current_id.clone());
-                let node_start = Utc::now();
+                for chunk in wave.chunks(self.max_parallelism.max(1)) {
+                    if chunk.len() > 1 {
+                        timeline.push(WorkflowTimelineEvent {
+                            timestamp: Utc::now().format("%H:%M:%S").to_string(),
+                            level: "info".to_string(),
+                            message: format!(
+                                "⚡ Thực thi song song {} nhánh độc lập: [{}]",
+                                chunk.len(),
+                                chunk.join(", ")
+                            ),
+                        });
+                    }
 
-                timeline.push(WorkflowTimelineEvent {
-                    timestamp: node_start.format("%H:%M:%S").to_string(),
-                    level: "info".to_string(),
-                    message: format!("Thực thi Node '{}' ({})", node_label, node.node_type),
-                });
+                    let ctx_snapshot = &context_state;
+                    let last_agent_snapshot = last_agent_execution.clone();
+                    let futs = chunk.iter().filter_map(|current_id| {
+                        let node = node_map.get(current_id).copied()?;
+                        let mut local_timeline = Vec::new();
+                        let mut local_last_agent = last_agent_snapshot.clone();
+                        let dependencies_complete = workflow
+                            .edges
+                            .iter()
+                            .filter(|edge| edge.target == *current_id)
+                            .all(|edge| {
+                                node_results
+                                    .get(&edge.source)
+                                    .is_some_and(|result| result.status == "completed")
+                            });
 
-                let dependencies_complete = workflow
-                    .edges
-                    .iter()
-                    .filter(|edge| edge.target == current_id)
-                    .all(|edge| {
-                        node_results
-                            .get(&edge.source)
-                            .is_some_and(|result| result.status == "completed")
+                        Some(async move {
+                            let node_label = node
+                                .data
+                                .label
+                                .clone()
+                                .unwrap_or_else(|| current_id.clone());
+                            let node_start = Utc::now();
+                            local_timeline.push(WorkflowTimelineEvent {
+                                timestamp: node_start.format("%H:%M:%S").to_string(),
+                                level: "info".to_string(),
+                                message: format!(
+                                    "Thực thi Node '{}' ({})",
+                                    node_label, node.node_type
+                                ),
+                            });
+
+                            let outcome = if !dependencies_complete {
+                                NodeExecutionOutcome {
+                                    node_output: serde_json::json!({}),
+                                    node_error: Some(
+                                        "A prerequisite failed or is waiting for approval".into(),
+                                    ),
+                                    engine_used: None,
+                                    status: "skipped".into(),
+                                    healed: None,
+                                    healing_attempts: None,
+                                    lesson_learned: None,
+                                }
+                            } else {
+                                let mut node_ctx = NodeExecutionContext {
+                                    context_state: ctx_snapshot,
+                                    last_agent_execution: &mut local_last_agent,
+                                    depth,
+                                    timeline: &mut local_timeline,
+                                };
+                                match execute_node(self, workflow, node, current_id, &mut node_ctx)
+                                    .await
+                                {
+                                    Ok(mut o) => {
+                                        if let Err(contract_err) =
+                                            enforce_runtime_output_contract(node, &mut o)
+                                        {
+                                            local_timeline.push(WorkflowTimelineEvent {
+                                                timestamp: Utc::now().format("%H:%M:%S").to_string(),
+                                                level: "error".to_string(),
+                                                message: contract_err,
+                                            });
+                                        }
+                                        o
+                                    }
+                                    Err(err) => {
+                                        let err_msg = format!("Lỗi thực thi Node: {}", err);
+                                        local_timeline.push(WorkflowTimelineEvent {
+                                            timestamp: Utc::now().format("%H:%M:%S").to_string(),
+                                            level: "error".to_string(),
+                                            message: err_msg.clone(),
+                                        });
+                                        NodeExecutionOutcome {
+                                            node_output: serde_json::json!({}),
+                                            node_error: Some(err_msg),
+                                            engine_used: None,
+                                            status: "failed".into(),
+                                            healed: None,
+                                            healing_attempts: None,
+                                            lesson_learned: None,
+                                        }
+                                    }
+                                }
+                            };
+                            let node_finish = Utc::now();
+                            (
+                                current_id.clone(),
+                                node_label,
+                                node.node_type.clone(),
+                                node_start,
+                                node_finish,
+                                outcome,
+                                local_timeline,
+                                local_last_agent,
+                            )
+                        })
                     });
 
-                let outcome = if !dependencies_complete {
-                    NodeExecutionOutcome {
-                        node_output: serde_json::json!({}),
-                        node_error: Some("A prerequisite failed or is waiting for approval".into()),
-                        engine_used: None,
-                        status: "skipped".into(),
-                        healed: None,
-                        healing_attempts: None,
-                        lesson_learned: None,
-                    }
-                } else {
-                    let mut node_ctx = NodeExecutionContext {
-                        context_state: &context_state,
-                        last_agent_execution: &mut last_agent_execution,
-                        depth,
-                        timeline: &mut timeline,
-                    };
-                    match execute_node(self, workflow, node, &current_id, &mut node_ctx).await {
-                        Ok(o) => o,
-                        Err(err) => {
-                            let err_msg = format!("Lỗi thực thi Node: {}", err);
-                            timeline.push(WorkflowTimelineEvent {
-                                timestamp: Utc::now().format("%H:%M:%S").to_string(),
-                                level: "error".to_string(),
-                                message: err_msg.clone(),
-                            });
-                            NodeExecutionOutcome {
-                                node_output: serde_json::json!({}),
-                                node_error: Some(err_msg),
-                                engine_used: None,
-                                status: "failed".into(),
-                                healed: None,
-                                healing_attempts: None,
-                                lesson_learned: None,
+                    let chunk_results = futures::future::join_all(futs).await;
+                    for (
+                        current_id,
+                        node_label,
+                        node_type,
+                        node_start,
+                        node_finish,
+                        outcome,
+                        local_timeline,
+                        local_last_agent,
+                    ) in chunk_results
+                    {
+                        timeline.extend(local_timeline);
+                        if outcome.status == "completed" {
+                            if let Some(updated_agent) = local_last_agent {
+                                last_agent_execution = Some(updated_agent);
                             }
                         }
-                    }
-                };
 
-                let node_finish = Utc::now();
-                let duration_ms = (node_finish - node_start).num_milliseconds().max(0) as u128;
+                        let duration_ms =
+                            (node_finish - node_start).num_milliseconds().max(0) as u128;
+                        if current_id == "trigger" && node_type == "triggerNode" {
+                            if let (Some(existing_obj), Some(out_obj)) = (
+                                context_state
+                                    .get_mut("trigger")
+                                    .and_then(|v| v.as_object_mut()),
+                                outcome.node_output.as_object(),
+                            ) {
+                                for (k, v) in out_obj {
+                                    existing_obj.entry(k.clone()).or_insert_with(|| v.clone());
+                                }
+                            } else {
+                                context_state
+                                    .entry(current_id.clone())
+                                    .or_insert_with(|| outcome.node_output.clone());
+                            }
+                        } else {
+                            context_state.insert(current_id.clone(), outcome.node_output.clone());
+                        }
+                        let mut context_keys: Vec<String> =
+                            context_state.keys().cloned().collect();
+                        context_keys.sort();
 
-                // Lưu kết quả node vào context chung
-                context_state.insert(current_id.clone(), outcome.node_output.clone());
+                        node_results.insert(
+                            current_id.clone(),
+                            WorkflowNodeExecutionResult {
+                                node_id: current_id.clone(),
+                                node_name: node_label,
+                                node_type,
+                                status: outcome.status,
+                                started_at: node_start.to_rfc3339(),
+                                finished_at: node_finish.to_rfc3339(),
+                                execution_ms: duration_ms,
+                                engine_used: outcome.engine_used,
+                                input: serde_json::json!({ "context_keys": context_keys }),
+                                output: outcome.node_output,
+                                error: outcome.node_error,
+                                healed: outcome.healed,
+                                healing_attempts: outcome.healing_attempts,
+                                lesson_learned: outcome.lesson_learned,
+                            },
+                        );
 
-                node_results.insert(
-                    current_id.clone(),
-                    WorkflowNodeExecutionResult {
-                        node_id: current_id.clone(),
-                        node_name: node_label.clone(),
-                        node_type: node.node_type.clone(),
-                        status: outcome.status,
-                        started_at: node_start.to_rfc3339(),
-                        finished_at: node_finish.to_rfc3339(),
-                        execution_ms: duration_ms,
-                        engine_used: outcome.engine_used,
-                        input: serde_json::json!({ "context_keys": context_state.keys().collect::<Vec<_>>() }),
-                        output: outcome.node_output,
-                        error: outcome.node_error,
-                        healed: outcome.healed,
-                        healing_attempts: outcome.healing_attempts,
-                        lesson_learned: outcome.lesson_learned,
-                    },
-                );
-
-                // Mở khóa các node tiếp theo
-                if let Some(neighbors) = adj.get(&current_id) {
-                    for neighbor in neighbors {
-                        if let Some(deg) = in_degree.get_mut(neighbor) {
-                            *deg = deg.saturating_sub(1);
-                            if *deg == 0 {
-                                queue.push_back(neighbor.clone());
+                        if let Some(neighbors) = adj.get(&current_id) {
+                            let mut sorted_neighbors = neighbors.clone();
+                            sorted_neighbors.sort();
+                            for neighbor in sorted_neighbors {
+                                if let Some(deg) = in_degree.get_mut(&neighbor) {
+                                    *deg = deg.saturating_sub(1);
+                                    if *deg == 0 {
+                                        ready_queue.push_back(neighbor);
+                                    }
+                                }
                             }
                         }
                     }

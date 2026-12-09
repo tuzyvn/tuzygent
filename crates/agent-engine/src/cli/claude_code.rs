@@ -83,9 +83,10 @@ impl ComputeEngine for ClaudeCodeEngine {
 
         let duration = start.elapsed().as_millis();
         let stdout = String::from_utf8_lossy(&output.stdout).to_string();
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
 
         // Extract clean text from JSON output if available
-        let final_text = if let Ok(json) = serde_json::from_str::<Value>(&stdout) {
+        let mut final_text = if let Ok(json) = serde_json::from_str::<Value>(&stdout) {
             if let Some(result_text) = json.get("result").and_then(|r| r.as_str()) {
                 result_text.to_string()
             } else if let Some(content) = json.get("content").and_then(|c| c.as_str()) {
@@ -96,6 +97,10 @@ impl ComputeEngine for ClaudeCodeEngine {
         } else {
             stdout
         };
+
+        if !output.status.success() && final_text.trim().is_empty() && !stderr.is_empty() {
+            final_text = stderr;
+        }
 
         debug!("Claude Code finished in {}ms", duration);
 

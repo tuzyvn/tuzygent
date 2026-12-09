@@ -373,6 +373,8 @@ pub enum Commands {
         catalog_path: String,
         #[arg(long, default_value = ".")]
         workspace: String,
+        #[arg(long, default_value_t = 4)]
+        max_parallelism: usize,
     },
     /// Execute real multi-agent collaboration and task delegation via Event Bus
     #[command(alias = "multi-agent", alias = "collab")]
@@ -401,38 +403,6 @@ pub enum Commands {
     Rig {
         #[command(subcommand)]
         action: RigAction,
-    },
-    /// Manage multiple CLI accounts, tokens and rotation policies
-    Auth {
-        #[command(subcommand)]
-        action: AuthAction,
-    },
-}
-
-#[derive(Subcommand, Debug, Clone)]
-pub enum AuthAction {
-    /// List all configured accounts and their statuses
-    List {
-        #[arg(short, long)]
-        engine: Option<String>,
-    },
-    /// Register or import an account into the vault
-    Add {
-        #[arg(short, long)]
-        engine: String,
-        #[arg(short, long)]
-        id: String,
-        #[arg(short, long)]
-        name: String,
-        #[arg(long)]
-        api_key: Option<String>,
-    },
-    /// Remove an account from the vault
-    Remove {
-        #[arg(short, long)]
-        engine: String,
-        #[arg(short, long)]
-        id: String,
     },
 }
 

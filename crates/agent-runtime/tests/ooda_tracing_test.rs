@@ -158,7 +158,7 @@ async fn test_ooda_lifecycle_spans_in_order() {
 
     let engine = Arc::new(MockTracingEngine::new(move |input, call_idx| {
         if input.prompt_or_command.contains("Decompose")
-            || input.prompt_or_command.contains("sequential subtasks")
+            || input.prompt_or_command.contains("Autonomous AI System Architect and Planner")
         {
             // Planner / Decide decomposition output
             let subtasks_json = r#"[

@@ -75,6 +75,8 @@ async fn configured_engine_builds_the_engine_kind_declared_in_config() {
             binary_path: None,
             args: vec![],
             model: None,
+            base_url: None,
+            credential_profile: None,
             interactive_fallback: None,
             output_parser: None,
             env: HashMap::new(),
@@ -92,4 +94,25 @@ async fn configured_engine_builds_the_engine_kind_declared_in_config() {
         output.stdout_content,
         "Mock completed task: configured task"
     );
+}
+
+#[test]
+fn openai_compatible_resolves_alias_and_validates_settings() {
+    let mut config = EnginesConfig::default();
+    config
+        .merge_toml(r#"
+        [engines.team]
+        kind = "openai_compatible"
+        base_url = "http://127.0.0.1:8000/v1"
+        "#)
+        .unwrap();
+
+    assert!(configured_engine(&config, "team", None).is_err());
+    let engine = configured_engine(&config, "team", Some("override")).unwrap();
+    assert_eq!(engine.engine_kind(), EngineKind::CustomAgentApi);
+
+    config.engines.get_mut("team").unwrap().model = Some("from-config".into());
+    assert!(configured_engine(&config, "team", None).is_ok());
+    config.engines.get_mut("team").unwrap().credential_profile = Some("TEAM".into());
+    assert!(configured_engine(&config, "team", None).is_err());
 }

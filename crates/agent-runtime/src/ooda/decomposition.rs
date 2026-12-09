@@ -5,7 +5,7 @@ use serde_json::Value;
 use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Arc;
-use tracing::{info, info_span, warn, Instrument};
+use tracing::{info, info_span, Instrument};
 
 /// Dynamic goal planning and subtask decomposition.
 #[derive(Clone)]
@@ -66,7 +66,7 @@ impl GoalDecomposer {
         goal_description: &str,
         workdir: &Path,
         system_context: &str,
-    ) -> Vec<SubTask> {
+    ) -> Result<Vec<SubTask>, String> {
         let span = info_span!(
             "ooda_phase",
             task_id = "",
@@ -81,12 +81,16 @@ impl GoalDecomposer {
             Goal Title: {title}\n\
             Goal Description: {desc}\n\
             Workspace Directory: {workdir}\n\n\
-            Analyze the requirement and decompose it into 2 to 5 concrete, actionable, sequential subtasks.\n\
+            Analyze the requirement and decompose it into 2 to 5 concrete, actionable subtasks.\n\
             For each subtask, specify:\n\
             - \"id\": Unique ID (e.g. \"ST-1\", \"ST-2\")\n\
             - \"title\": Brief action title\n\
             - \"command_or_prompt\": Exact command or concrete instruction to execute\n\
             - \"expected_verification\": Specific condition or metric to verify completion\n\n\
+            Include \"work_type\" (analysis, summary, or implementation) and \"required_tools\" (array: file_write and/or command; [] only for text-only work).\n\
+            Include \"depends_on\": the ids of earlier subtasks that must finish first, or [] if it can start right away. \
+            Subtasks with no dependency between them run in parallel, so only leave a dependency out when the two steps \
+            neither read each other's results nor change the same files.\n\
             Output ONLY a valid JSON array of objects conforming to the schema above. Do not include markdown preamble or conversational text.",
             title = task_title,
             desc = goal_description,
@@ -99,7 +103,7 @@ impl GoalDecomposer {
             prompt_or_command: planning_prompt,
             system_context: system_context.to_string(),
             working_dir: workdir.to_string_lossy().to_string(),
-            timeout_seconds: self.timeout_seconds.min(60),
+            timeout_seconds: self.timeout_seconds,
             on_stream_chunk: None,
             command_sandbox: None,
             on_event: None,
@@ -108,74 +112,63 @@ impl GoalDecomposer {
             max_output_bytes: Some(self.guardrail.max_output_bytes),
         };
 
-        let mut subtasks = match self.execute_engine(&input).await {
-            Ok(out) => {
-                let raw = out.stdout_content.trim();
-                if let Some(parsed) = Self::parse_subtasks_json(raw) {
-                    if !parsed.is_empty() {
-                        info!(
-                            "📋 [OODA Planner] Đã tự phân rã thành công {} Subtasks động.",
-                            parsed.len()
-                        );
-                        parsed
-                    } else {
-                        vec![SubTask::new(
-                            "ST-1",
-                            task_title,
-                            goal_description,
-                            "Execution completed with zero errors",
-                        )]
+        let mut input = input;
+        let mut last_error = String::new();
+        for attempt in 0..2 {
+            match self.execute_engine(&input).await {
+                Ok(out) if out.exit_code == 0 => {
+                    match Self::parse_plan(&out.stdout_content, self.guardrail.max_subtasks_per_goal) {
+                        Ok(subtasks) => return Ok(subtasks),
+                        Err(error) => last_error = error,
                     }
-                } else {
-                    vec![SubTask::new(
-                        "ST-1",
-                        task_title,
-                        goal_description,
-                        "Execution completed with zero errors",
-                    )]
                 }
+                Ok(out) => last_error = format!("Planner exited with code {}", out.exit_code),
+                Err(error) => last_error = format!("Planner failed: {error}"),
             }
-            Err(e) => {
-                warn!(
-                    "⚠️ [OODA Planner] Engine execution failed during decomposition: {}. Falling back to default subtask.",
-                    e
-                );
-                vec![SubTask::new(
-                    "ST-1",
-                    task_title,
-                    goal_description,
-                    "Execution completed with zero errors",
-                )]
-            }
-        };
-
-        // Enforce guardrail policy: max_subtasks_per_goal
-        if subtasks.len() > self.guardrail.max_subtasks_per_goal {
-            warn!(
-                "⚠️ [OODA Planner] Subtasks count ({}) exceeded policy limit ({}). Truncating.",
-                subtasks.len(),
-                self.guardrail.max_subtasks_per_goal
-            );
-            subtasks.truncate(self.guardrail.max_subtasks_per_goal);
-        }
-
-        // Deduplicate subtask IDs
-        let mut seen = HashSet::new();
-        for (i, st) in subtasks.iter_mut().enumerate() {
-            if !seen.insert(st.id.clone()) || st.id.is_empty() {
-                st.id = format!("ST-{}", i + 1);
-                seen.insert(st.id.clone());
+            if attempt == 0 {
+                input.prompt_or_command.push_str(&format!(
+                    "\nYour previous plan was rejected: {last_error}. Return a complete corrected plan."
+                ));
             }
         }
-
-            subtasks
+        Err(format!("Planning failed after two attempts: {last_error}"))
         }
         .instrument(span)
         .await
     }
 
+    fn parse_plan(raw: &str, max_subtasks: usize) -> Result<Vec<SubTask>, String> {
+        let subtasks = Self::parse_subtasks(raw, true).ok_or("Invalid plan JSON or missing required fields")?;
+        if subtasks.is_empty() || subtasks.len() > max_subtasks {
+            return Err(format!("Plan must contain between 1 and {max_subtasks} subtasks"));
+        }
+        let mut ids = HashSet::new();
+        for step in &subtasks {
+            // Dependencies may only name earlier subtasks, which also rules out cycles.
+            if let Some(dependency) = step
+                .depends_on
+                .iter()
+                .flatten()
+                .find(|dependency| !ids.contains(dependency))
+            {
+                return Err(format!(
+                    "Subtask {} depends on {dependency}, which is not an earlier subtask",
+                    step.id
+                ));
+            }
+            if !ids.insert(&step.id) {
+                return Err("Plan contains duplicate subtask IDs".into());
+            }
+        }
+        Ok(subtasks)
+    }
+
     /// Trích xuất và parse mảng JSON SubTask từ văn bản LLM
     pub fn parse_subtasks_json(raw: &str) -> Option<Vec<SubTask>> {
+        Self::parse_subtasks(raw, false)
+    }
+
+    fn parse_subtasks(raw: &str, strict: bool) -> Option<Vec<SubTask>> {
         let json_text = if let Some(start) = raw.find("```json") {
             let after = raw.get(start + 7..).unwrap_or("");
             if let Some(end) = after.find("```") {
@@ -212,6 +205,13 @@ impl GoalDecomposer {
         let mut subtasks = Vec::new();
 
         for (idx, item) in arr.iter().enumerate() {
+            if strict && [
+                item.get("id"), item.get("title"),
+                item.get("command_or_prompt").or_else(|| item.get("command")).or_else(|| item.get("prompt")),
+                item.get("expected_verification").or_else(|| item.get("verification")),
+            ].iter().any(|field| field.and_then(Value::as_str).is_none_or(|value| value.trim().is_empty())) {
+                return None;
+            }
             let id = item
                 .get("id")
                 .and_then(|v| v.as_str())
@@ -236,12 +236,11 @@ impl GoalDecomposer {
                 .unwrap_or("Status code 0")
                 .to_string();
 
-            subtasks.push(SubTask::new(
-                &id,
-                &title,
-                &command_or_prompt,
-                &expected_verification,
-            ));
+            let mut subtask = SubTask::new(&id, &title, &command_or_prompt, &expected_verification);
+            subtask.work_type = item.get("work_type").and_then(Value::as_str).map(str::to_owned);
+            subtask.required_tools = item.get("required_tools").and_then(Value::as_array).and_then(|a| a.iter().map(|v| v.as_str().map(str::to_owned)).collect());
+            subtask.depends_on = item.get("depends_on").and_then(Value::as_array).and_then(|a| a.iter().map(|v| v.as_str().map(str::to_owned)).collect());
+            subtasks.push(subtask);
         }
 
         Some(subtasks)
@@ -251,6 +250,25 @@ impl GoalDecomposer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn plan_dependencies_must_name_earlier_subtasks() {
+        let step = |id: &str, deps: &str| {
+            format!(r#"{{"id":"{id}","title":"t","command_or_prompt":"c","expected_verification":"v","depends_on":{deps}}}"#)
+        };
+        let valid = format!("[{},{},{}]", step("a", "[]"), step("b", "[]"), step("c", r#"["a","b"]"#));
+        let plan = GoalDecomposer::parse_plan(&valid, 5).unwrap();
+        assert_eq!(plan[2].depends_on.as_deref(), Some(&["a".to_string(), "b".to_string()][..]));
+        assert_eq!(plan[0].depends_on.as_deref(), Some(&[][..]));
+
+        let forward = format!("[{},{}]", step("a", r#"["b"]"#), step("b", "[]"));
+        assert!(GoalDecomposer::parse_plan(&forward, 5).is_err());
+        let own = format!("[{}]", step("a", r#"["a"]"#));
+        assert!(GoalDecomposer::parse_plan(&own, 5).is_err());
+
+        let legacy = r#"[{"id":"a","title":"t","command_or_prompt":"c","expected_verification":"v"}]"#;
+        assert_eq!(GoalDecomposer::parse_plan(legacy, 5).unwrap()[0].depends_on, None);
+    }
     use agent_engine::{EngineKind, EngineOutput};
     use async_trait::async_trait;
 
@@ -271,6 +289,14 @@ mod tests {
         fn engine_kind(&self) -> EngineKind {
             EngineKind::Mock
         }
+    }
+
+    #[test]
+    fn preserves_routing_metadata_and_legacy_subtasks() {
+        let parsed = GoalDecomposer::parse_subtasks_json(r#"[{"id":"one","work_type":"analysis","required_tools":[]},{"id":"old"}]"#).unwrap();
+        assert_eq!(parsed[0].work_type.as_deref(), Some("analysis"));
+        assert_eq!(parsed[0].required_tools.as_deref(), Some(&[][..]));
+        assert!(parsed[1].work_type.is_none() && parsed[1].required_tools.is_none());
     }
 
     #[test]
@@ -358,35 +384,22 @@ Done!"#;
         assert!(GoalDecomposer::parse_subtasks_json(raw).is_none());
     }
 
+    #[test]
+    fn rejects_incomplete_duplicate_and_oversized_plans() {
+        let valid = r#"[{"id":"one","title":"one","command":"run","verification":"check"}]"#;
+        assert!(GoalDecomposer::parse_plan(valid, 1).is_ok());
+        assert!(GoalDecomposer::parse_plan(r#"[{"id":"one"}]"#, 2).is_err());
+        let duplicate = r#"[{"id":"one","title":"a","command":"a","verification":"a"},{"id":"one","title":"b","command":"b","verification":"b"}]"#;
+        assert!(GoalDecomposer::parse_plan(duplicate, 3).is_err());
+        assert!(GoalDecomposer::parse_plan(duplicate, 1).is_err());
+    }
+
     #[tokio::test]
-    async fn decompose_goal_limits_subtasks_and_repairs_duplicate_or_empty_ids() {
-        let output = r#"[
-            {"id":"ST-SHARED","title":"First","command":"one"},
-            {"id":"ST-SHARED","title":"Second","command":"two"},
-            {"id":"","title":"Third","command":"three"},
-            {"id":"ST-4","title":"Fourth","command":"four"}
-        ]"#;
-        let engine = Arc::new(StaticPlanningEngine(output));
-        let guardrail = GuardrailPolicy {
-            max_subtasks_per_goal: 3,
-            ..GuardrailPolicy::default()
-        };
-        let decomposer = GoalDecomposer::new(engine, guardrail, "/tmp", None, 30);
-
-        let subtasks = decomposer
-            .decompose_goal("Plan", "Do the work", Path::new("/tmp"), "")
-            .await;
-
-        assert_eq!(subtasks.len(), 3);
-        assert_eq!(
-            subtasks
-                .iter()
-                .map(|task| task.id.as_str())
-                .collect::<Vec<_>>(),
-            ["ST-SHARED", "ST-2", "ST-3"]
+    async fn invalid_planner_output_fails_instead_of_creating_a_fallback_step() {
+        let decomposer = GoalDecomposer::new(
+            Arc::new(StaticPlanningEngine("not json")),
+            GuardrailPolicy::default(), "/tmp", None, 30,
         );
-        assert_eq!(subtasks[0].command_or_prompt, "one");
-        assert_eq!(subtasks[1].command_or_prompt, "two");
-        assert_eq!(subtasks[2].command_or_prompt, "three");
+        assert!(decomposer.decompose_goal("Plan", "Do work", Path::new("/tmp"), "").await.is_err());
     }
 }

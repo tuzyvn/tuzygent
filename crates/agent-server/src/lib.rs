@@ -6,7 +6,7 @@
 use axum::{
     http::Method,
     middleware,
-    routing::{delete, get, post},
+    routing::{get, post},
     Router,
 };
 use tower_http::cors::CorsLayer;
@@ -15,7 +15,6 @@ use tower_http::trace::TraceLayer;
 pub mod auth;
 pub mod bind_policy;
 pub mod dashboard_html;
-pub mod gateway;
 pub mod handlers;
 pub mod metrics;
 pub mod state;
@@ -34,7 +33,6 @@ pub use dashboard_html::{
     DashboardState, ResilientDashboardService, ShardedDashboardCache,
     ShardedResilientDashboardService, DASHBOARD_HTML, FALLBACK_DASHBOARD_HTML,
 };
-pub use gateway::*;
 pub use handlers::*;
 pub use metrics::{
     simulate_metrics_fault, MetricType, MetricsBenchmarkHarness, MetricsBenchmarkReport,
@@ -46,37 +44,13 @@ pub use state::{AppState, ServerCli};
 pub fn build_app(state: AppState, auth: AuthState) -> Router {
     let cors = CorsLayer::new()
         .allow_origin(auth.allowed_origins.clone())
-        .allow_methods([Method::GET, Method::POST, Method::DELETE])
+        .allow_methods([Method::GET, Method::POST])
         .allow_headers([
             axum::http::header::AUTHORIZATION,
             axum::http::header::CONTENT_TYPE,
             axum::http::HeaderName::from_static("idempotency-key"),
             axum::http::HeaderName::from_static("last-event-id"),
         ]);
-
-    let gateway = Router::new()
-        .route("/v1/chat/completions", post(chat_completions_handler))
-        .route("/v1/models", get(list_models_handler))
-        .route(
-            "/api/v1/auth/accounts",
-            get(list_accounts_handler).post(add_account_handler),
-        )
-        .route(
-            "/api/v1/auth/accounts/{engine}/{id}",
-            delete(remove_account_handler),
-        )
-        .route(
-            "/api/v1/auth/accounts/{engine}/{id}/reset",
-            post(reset_account_handler),
-        )
-        .route(
-            "/api/v1/auth/accounts/{engine}/{id}/import-local",
-            post(import_local_handler),
-        )
-        .route(
-            "/api/v1/auth/accounts/{engine}/{id}/verify",
-            post(verify_account_handler),
-        );
 
     let api = Router::new()
         .route("/api/v1/engines", get(list_engines_handler))
@@ -96,7 +70,6 @@ pub fn build_app(state: AppState, auth: AuthState) -> Router {
         .route("/api/v1/events", get(events_sse_handler))
         .route("/api/v1/task-events", get(list_task_events_handler))
         .route("/api/v1/ws", get(ws_handler))
-        .merge(gateway)
         .route_layer(middleware::from_fn_with_state(auth, require_auth));
 
     Router::new()

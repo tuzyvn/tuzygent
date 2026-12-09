@@ -25,8 +25,6 @@ fn calculate_percentile(sorted: &[f64], pct: f64) -> f64 {
 
 fn create_load_test_app() -> Router {
     let bus = InterAgentBus::new(16);
-    let temp_vault =
-        std::env::temp_dir().join(format!("test_vault_{}", uuid::Uuid::new_v4().simple()));
     let task_store =
         Arc::new(agent_runtime::SqliteTaskStore::memory().expect("sqlite memory store"));
     let task_service = Arc::new(agent_runtime::TaskService::new(
@@ -37,7 +35,6 @@ fn create_load_test_app() -> Router {
             supervisor: Arc::new(AgentSupervisor::new(bus.clone())),
             bus,
             workspace: "/tmp".into(),
-            vault: Arc::new(agent_engine::AccountVault::new_with_dir(temp_vault)),
             task_service,
             metrics: Arc::new(agent_server::metrics::ResilientMetricsService::default()),
         },

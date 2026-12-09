@@ -84,7 +84,7 @@ StackPilot cung cấp MCP server không phụ thuộc npm ngoài, file `mcp.cjs`
 Theo thiết kế bảo mật của `tuzygent` (`tuzygent.toml`):
 - Khi chạy với `--sandbox bubblewrap` (driver trong `tuzygent.toml` của repo), tiến trình AI CLI thấy workspace hiện tại và các đường dẫn credential khai báo `readonly`. `mcp.cjs`, `~/.stackpilot` và socket Docker/Podman của host nằm ngoài các mount đó.
 - **Khi task cần điều khiển StackPilot**:
-  - **Cách 1 (máy dev tin cậy)**: `--sandbox host`. Trên `main` hiện tại lệnh này chạy thẳng trên máy. Sau [PR #6](https://github.com/tuzyvn/tuzygent/pull/6), cùng lựa chọn đó cần thêm `--dangerously-allow-host` hoặc `[security] allow_host_sandbox = true`. Cờ này chưa có trên `main`, nên đừng thêm vào lệnh trước khi PR được merge.
+  - **Cách 1 (máy dev tin cậy)**: `--sandbox host` kèm `--dangerously-allow-host`, hoặc đặt `[security] allow_host_sandbox = true`. Lệnh chạy thẳng trên máy, không có cô lập.
   - **Cách 2**: Gọi HTTP API StackPilot tại `127.0.0.1:49382` kèm `STACKPILOT_API_TOKEN`, hoặc một cầu RPC có kiểm soát, để agent trong bubblewrap/docker không cần socket Docker của host.
 
 ---

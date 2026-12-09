@@ -15,8 +15,11 @@ impl TaskCheckpoint {
         Self { metadata, subtasks }
     }
 
-    /// Reset any in-flight or non-completed subtask to Queued for safe resumption.
-    pub fn sanitize_for_resume(&mut self) {
+    /// Prepare a checkpoint for a resume an operator asked for explicitly.
+    ///
+    /// The explicit request is the reconciliation that `sanitize_for_resume` waits for, so
+    /// interrupted and review-pending steps run again. Completed steps are kept and skipped.
+    pub fn reconcile_for_operator_resume(&mut self) {
         for subtask in &mut self.subtasks {
             if subtask.status != TaskStatus::Completed {
                 subtask.status = TaskStatus::Queued;
@@ -27,9 +30,29 @@ impl TaskCheckpoint {
         self.metadata = CheckpointMetadata::new(self.metadata.task_id.clone(), &self.subtasks);
     }
 
+    /// Preserve uncertain and review-pending steps so they cannot be replayed implicitly.
+    pub fn sanitize_for_resume(&mut self) {
+        for subtask in &mut self.subtasks {
+            match &subtask.status {
+                TaskStatus::Executing | TaskStatus::SelfChecking | TaskStatus::Supplementing { .. } => {
+                    subtask.status = TaskStatus::WaitingApproval {
+                        reason: "Interrupted execution requires reconciliation before retry".into(),
+                    };
+                }
+                TaskStatus::Completed | TaskStatus::WaitingApproval { .. } => {}
+                _ => {
+                    subtask.status = TaskStatus::Queued;
+                    subtask.verification_result = None;
+                    subtask.output_excerpt = None;
+                }
+            }
+        }
+        self.metadata = CheckpointMetadata::new(self.metadata.task_id.clone(), &self.subtasks);
+    }
+
     /// Rewinds checkpoint state to start replaying from `from_step` (1-based step index).
     /// Subtasks prior to `from_step` retain their `Completed` state and outputs (any non-completed
-    /// prior step is sanitized to `Queued`), while subtasks from `from_step` onwards are reset to `Queued`.
+    /// prior step is sanitized for resume), while subtasks from `from_step` onwards are reset to `Queued`.
     pub fn rewind_to_step(&mut self, from_step: usize) -> Result<(), CheckpointIntegrityError> {
         if from_step == 0 {
             return Err(CheckpointIntegrityError::CorruptedState(
@@ -56,8 +79,9 @@ impl TaskCheckpoint {
         }
 
         let target_idx = from_step - 1;
+        self.sanitize_for_resume();
         for (idx, subtask) in self.subtasks.iter_mut().enumerate() {
-            if idx >= target_idx || subtask.status != TaskStatus::Completed {
+            if idx >= target_idx {
                 subtask.status = TaskStatus::Queued;
                 subtask.verification_result = None;
                 subtask.output_excerpt = None;

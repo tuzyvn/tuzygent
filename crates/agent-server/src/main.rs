@@ -36,7 +36,6 @@ async fn main() -> anyhow::Result<()> {
 
     let bus = InterAgentBus::new(200);
     let supervisor = Arc::new(AgentSupervisor::new(bus.clone()));
-    let vault = Arc::new(agent_engine::AccountVault::new());
     let storage_dir = std::path::Path::new(&cli.workspace).join("storage");
     std::fs::create_dir_all(&storage_dir)?;
     let daemon_lock = std::fs::OpenOptions::new()
@@ -71,7 +70,6 @@ async fn main() -> anyhow::Result<()> {
         supervisor,
         bus,
         workspace: cli.workspace,
-        vault,
         task_service,
         metrics: std::sync::Arc::new(agent_server::metrics::ResilientMetricsService::default()),
     };
@@ -79,14 +77,7 @@ async fn main() -> anyhow::Result<()> {
     let app = build_app(state, auth);
 
     info!("🚀 AgentCore Daemon Server listening on http://{}", addr);
-    info!(
-        "🤖 OpenAI-Compatible Gateway active at http://{}/v1/chat/completions",
-        addr
-    );
-    info!(
-        "🌐 Web Account Management Dashboard active at http://{}/dashboard",
-        addr
-    );
+    info!("🌐 Dashboard active at http://{}/dashboard", addr);
     info!("📡 WebSocket stream active at ws://{}/api/v1/ws", addr);
 
     axum::serve(listener, app).await?;

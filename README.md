@@ -83,10 +83,14 @@ Quickstart luôn đặt token, bind `127.0.0.1`, và dùng bubblewrap hoặc doc
 
 | Tài liệu | Nội dung |
 | :--- | :--- |
+| [INTEGRATION.md](INTEGRATION.md) | Tích hợp vào dự án khác: CLI, REST, SDK, MCP |
 | [HARNESS.md](HARNESS.md) | Vòng nghiên cứu và benchmark |
 | [STACKPILOT_INTEGRATION.md](STACKPILOT_INTEGRATION.md) | Ghép StackPilot |
 | [AUDIT_REPORT.md](AUDIT_REPORT.md) | Rà soát 02/11/2026, có đối chiếu lại trên `main` |
 | [IMPROVEMENT_PLAN.md](IMPROVEMENT_PLAN.md) | Kế hoạch độ tin cậy thực thi |
+| [MODEL_ROUTING.md](MODEL_ROUTING.md) | Định tuyến model theo bước OODA |
+| [PAPER_ORCHESTRA_EVALUATION.md](PAPER_ORCHESTRA_EVALUATION.md) | Đánh giá và áp dụng Paper-Orchestra |
+| [DESKTOP_APP.md](DESKTOP_APP.md) | Ứng dụng desktop |
 | [RESEARCH_BACKLOG.md](RESEARCH_BACKLOG.md) | Đề tài đang mở |
 | [docs/backlog/ARCHIVE.md](docs/backlog/ARCHIVE.md) | Đề tài đã xong |
 | [docs/backlog/DEFERRED.md](docs/backlog/DEFERRED.md) | P2 còn chặn |
@@ -167,7 +171,10 @@ Ví dụ đóng gói sẵn:
 
 ```bash
 cargo run -p agent-core --example embed_agent
+cargo run -p agent-core --example run_goal -- /path/to/project "Mục tiêu"
 ```
+
+Hướng dẫn tích hợp đầy đủ: [INTEGRATION.md](INTEGRATION.md).
 
 `EngineInput::new(prompt, working_dir)` đặt `command_sandbox`, `on_event` và `on_stream_chunk` là `None`. Ba trường này do runtime gắn và không đọc từ JSON bên ngoài. `AutonomousOodaLoop::new` nhận engine, guardrail, scratchpad, durable memory và đường dẫn workspace.
 
@@ -182,7 +189,7 @@ cargo run -p agent-server -- --host 127.0.0.1 --port 8080 --workspace .
 
 Cờ: `--host` / `-H` (mặc định `127.0.0.1`), `--port` / `-p` (mặc định `8080`), `--workspace` / `-w` (mặc định `.`), `--api-token`, `--allowed-origins` (biến `TUZYGENT_ALLOWED_ORIGINS`, nhiều origin cách nhau bằng dấu phẩy, không có wildcard).
 
-Công khai, không cần token: `GET /health`, `GET /`, `GET /dashboard`, `GET /metrics`. Mọi route `/api/v1/*`, `/v1/*` và WebSocket cần `Authorization: Bearer <token>`. Request có header `Origin` mà origin không nằm trong danh sách cho phép thì nhận HTTP 403. Curl không gửi `Origin` nên không cần biến CORS.
+Công khai, không cần token: `GET /health`, `GET /`, `GET /dashboard`, `GET /metrics`. Mọi route `/api/v1/*` và WebSocket cần `Authorization: Bearer <token>`. Request có header `Origin` mà origin không nằm trong danh sách cho phép thì nhận HTTP 403. Curl không gửi `Origin` nên không cần biến CORS.
 
 | Phương thức và đường dẫn | Vai trò |
 | :--- | :--- |
@@ -198,8 +205,6 @@ Công khai, không cần token: `GET /health`, `GET /`, `GET /dashboard`, `GET /
 | `GET /api/v1/events` | SSE journal trong RAM. Replay bằng header `Last-Event-ID` hoặc query `last_event_id`. `follow=false` trả các sự kiện còn trong ring rồi đóng. Hai sequence này không dùng chung với bảng SQLite |
 | `GET /api/v1/task-events` | Nhật ký bền trong SQLite, sống qua restart. Query `after`, `task_id`, `limit` |
 | `GET /api/v1/ws` | WebSocket. Query `last_event_id` phát lại journal rồi nối đuôi. Không có query thì gửi JSON sự kiện như trước |
-| `GET /v1/models`, `POST /v1/chat/completions` | Gateway tương thích OpenAI, có token |
-| `GET/POST /api/v1/auth/accounts` và các route con | Kho tài khoản CLI |
 
 Header `Idempotency-Key` trên `POST /api/v1/tasks` dài 1–128 ký tự ASCII in được. Cùng khóa và cùng `title`, `goal`, `priority`, `engine` trả lại task cũ (`replayed: true`). Cùng khóa với nội dung khác trả HTTP 409. Khóa nằm trong SQLite và không có hạn dùng.
 
@@ -286,7 +291,7 @@ Mỗi `agents/<id>.md` có YAML frontmatter và thân Markdown làm system promp
 
 `coordinate_bots` từ chối mục tiêu trùng, từ chối gọi vào caller hoặc ancestor, và phát sự kiện `rig.coordinate.*`. `consult` là tham vấn chỉ đọc. `rework` gửi yêu cầu sửa. `reply_mode` mặc định chờ và ghép kết quả; `--no-reply` gửi một chiều. `done_when` hiểu `must_contain:<token>`. Process con nhận `TUZYGENT_BOT_ID`, `TUZYGENT_THREAD_ID`, `TUZYGENT_TURN_DEPTH`, `TUZYGENT_ASSIGNED_BY`, `TUZYGENT_CONSULT_ONLY`.
 
-`agent-domain` che secret trước khi ghi bộ nhớ bền và bọc dữ liệu ngoài trong envelope nguồn gốc. Sandbox áp `SANDBOX_ENV_NEVER_LIST` (`LD_PRELOAD`, `DYLD_*`, `BASH_ENV`, …) và `verify_sandbox_plan` trước khi chạy. `AntigravityEngine` là driver CLI cục bộ đơn người dùng.
+`agent-domain` che secret trước khi ghi bộ nhớ bền và bọc dữ liệu ngoài trong envelope nguồn gốc. Sandbox áp `SANDBOX_ENV_NEVER_LIST` (`LD_PRELOAD`, `DYLD_*`, `BASH_ENV`, …) và `verify_sandbox_plan` trước khi chạy. Engine CLI (`claude`, `codex`, `antigravity`/`agy`) chạy như driver cục bộ cho một người dùng, bằng đăng nhập của chính người đó. Tuzygent không xoay vòng nhiều tài khoản để vượt hạn mức và không đóng gói tài khoản thuê bao thành API: daemon không có `/v1/chat/completions` hay `/v1/models`. Cần truy cập qua API thì dùng engine API key (`openai_compatible`).
 
 ---
 
@@ -302,6 +307,7 @@ engine = "antigravity"
 timeout_seconds = 600
 sandbox_driver = "bubblewrap" # bubblewrap | docker | host
 sandbox_image = "tuzygent-engine:latest"
+max_parallel_subtasks = 4     # subtask độc lập chạy song song; 1 = tuần tự
 
 [security]
 # Host không có cô lập. Bật một trong hai khi cố ý dùng sandbox_driver = "host":
@@ -349,6 +355,27 @@ output_parser = "raw"
 `[engines.<tên>]` còn nhận `model` và `env`. `run` và `POST /api/v1/tasks/run` dùng driver đã cấu hình cho planner và remediation. Tên engine không có trong cấu hình thì lệnh trả lỗi.
 
 `./scripts/bootstrap.sh` dò binary trong `PATH` và mise, rồi ghi `~/.tuzygent/engines.toml`. Script chọn `sandbox_driver = "host"` khi máy không có `bwrap`. File đó không tự bật `allow_host_sandbox`, nên `run` với driver host cần `--dangerously-allow-host` hoặc thêm `[security] allow_host_sandbox = true`.
+
+### Engine OpenAI-compatible
+
+Khai báo một endpoint Chat Completions trong `tuzygent.toml`. Ví dụ dùng máy chủ local không cần khóa; thay `model-id` bằng ID do endpoint cung cấp:
+
+```toml
+[engines.custom_llm]
+kind = "openai_compatible"
+base_url = "http://127.0.0.1:8000/v1"
+model = "model-id"
+```
+
+Tuzygent gửi tin nhắn hệ thống và người dùng tới `<base_url>/chat/completions` rồi đọc `choices[0].message.content`. Adapter chỉ trao đổi văn bản.
+
+Dịch vụ cần Bearer token thì thay `base_url` bằng `credential_profile = "TEAM"` và đặt `TUZYGENT_TEAM_BASE_URL`, `TUZYGENT_TEAM_API_KEY` trong môi trường của CLI hoặc daemon. URL và khóa đọc cùng một profile; nhiều engine có thể dùng chung profile với model ID khác nhau.
+
+```bash
+cargo run -p agent-cli -- engines --workspace . --test custom_llm
+```
+
+Chọn engine qua `--engine`, trường `engine` của REST hoặc của seat trong Rig. Định tuyến model theo từng bước OODA: [MODEL_ROUTING.md](MODEL_ROUTING.md).
 
 ---
 
@@ -422,6 +449,32 @@ cargo run -p agent-engine --example codex_delegate -- "${CODEX_BIN:-codex}" /pat
 ```
 
 Thêm UUID session ở cuối để thử resume. Đối chiếu cờ với [Non-interactive mode](https://learn.chatgpt.com/docs/non-interactive-mode) và [Developer commands](https://learn.chatgpt.com/docs/developer-commands).
+
+---
+
+## Paper-Orchestra: refinement đơn điệu, grounding gate và DAG song song
+
+Phân tích chi tiết: [PAPER_ORCHESTRA_EVALUATION.md](PAPER_ORCHESTRA_EVALUATION.md). Các cơ chế chuyển thể từ `google-research/paper-orchestra`:
+
+- **Refinement nhiều phản biện** (`agent_domain::refinement`, `agent_runtime::refinement`): `EngineCriticPanel` chạy song song, mặc định 3 vòng × 3 reviewer. `evaluate_monotonic_gate` chỉ nhận bản tốt hơn, phân xử hòa bằng tổng điểm các trục, và rollback khi điểm giảm.
+- **Grounding bằng chứng** (`agent_domain::grounding`): đối chiếu ứng viên bằng Levenshtein có kiểm tra mốc thời gian (`VerificationMatchPolicy`), trích khóa tham chiếu (`[@key]`, `[ref:key]`, `\cite{...}`) và kiểm tỷ lệ phủ (`GroundingPolicy`).
+- **DAG song song theo wave** (`workflow_dag`): chạy song song các nhánh độc lập (`--max-parallelism`, mặc định `4`), kiểm `WorkflowPortType::JsonObject { required_keys }` lúc chạy, hỗ trợ node `refinementNode` / `groundingGateNode` và mẫu 5 giai đoạn `WorkflowDefinition::orchestrated_synthesis`.
+
+---
+
+## Ứng dụng desktop (`tuzygent-desktop`)
+
+Kiến trúc và hướng dẫn: [DESKTOP_APP.md](DESKTOP_APP.md). Ứng dụng thuần Rust (`egui`/`eframe`, `crates/agent-desktop`) chạy Wayland/X11, hiển thị đủ tiếng Việt và đồng bộ bảng màu Omarchy (`~/.local/state/omarchy/current/theme/colors.toml`).
+
+```bash
+cargo run -p agent-desktop -- --workspace /path/to/repo
+# Kết nối daemon agent-server (hoặc bấm "Khởi động Daemon" trên thanh trên):
+TUZYGENT_API_TOKEN="secret" cargo run -p agent-desktop -- --mode daemon --server-url http://127.0.0.1:8080
+# Cài vào app launcher: ~/.local/bin/tuzygent-desktop, icon SVG và file .desktop
+./scripts/install_desktop.sh
+```
+
+Có 9 màn hình (`Ctrl+1..6`, `Ctrl+8..0`). Màn mặc định là **Giao việc** với 4 chế độ: `Hỏi đáp nhanh` (streaming, luôn chạy local), `OODA Tự hành` (bổ sung chỉ thị giữa chừng, dừng ngay), `Nhóm Rig` và `PaperOrchestra DAG`. 8 màn còn lại: Tổng quan & Live Bus, Tác vụ & OODA, Rig & `coordinate_bots`, Workflow DAG Studio, Engine & Sandbox, Trí nhớ, Personas & Guardrail, MCP & Daemon Health.
 
 ---
 

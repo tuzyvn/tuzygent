@@ -125,6 +125,7 @@ pub async fn multi_agent(engine: String, workspace: String) -> anyhow::Result<()
             &workspace,
         )
         .with_timeout_seconds(config.defaults.timeout_seconds)
+        .with_max_parallel_subtasks(config.defaults.max_parallel_subtasks)
         .with_sandbox_config(sandbox_cfg);
 
         let mut task = Task::new(
@@ -137,7 +138,7 @@ pub async fn multi_agent(engine: String, workspace: String) -> anyhow::Result<()
         let result = ooda
             .run_goal(&mut task)
             .await
-            .map_err(|e| anyhow::anyhow!(e))?;
+            .map_err(|e| anyhow::anyhow!("Delegated mission did not complete: {e}"))?;
         println!(
             "\n🏁 [Agent 2 - Brian] Chu trình OODA hoàn tất. Trạng thái: {:?}",
             result

@@ -161,6 +161,14 @@ pub fn configured_engine(
             Ok(Arc::new(ClaudeCodeEngine::new(binary, model)))
         }
         "antigravity" | "agy" => Ok(Arc::new(AntigravityEngine::new(binary, model))),
+        "openai_compatible" => {
+            let engine = crate::OpenAiCompatibleEngine::from_config(
+                single.and_then(|e| e.base_url.as_deref()),
+                single.and_then(|e| e.credential_profile.as_deref()),
+                model.as_deref(),
+            )?;
+            Ok(Arc::new(engine))
+        }
         "local" | "omniroute" => Ok(Arc::new(crate::OpenAiCompatibleEngine::new(
             "http://127.0.0.1:20128/v1",
             "omniroute",

@@ -101,7 +101,12 @@ impl TaskService {
             &resolved_workspace.to_string_lossy(),
         )
         .with_cancellation_token(cancel_flag.clone())
-        .with_checkpoint_store(store.clone());
+        .with_checkpoint_store(store.clone())
+        .with_max_parallel_subtasks(
+            agent_engine::config::EnginesConfig::load_hierarchical(Some(&resolved_workspace))
+                .defaults
+                .max_parallel_subtasks,
+        );
 
         if auto_approve {
             ooda = ooda.with_auto_approve(true);

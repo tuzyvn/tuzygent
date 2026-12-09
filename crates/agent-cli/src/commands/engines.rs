@@ -69,6 +69,15 @@ pub async fn handle(workspace: String, test: Option<String>) -> anyhow::Result<(
             .await
         {
             Ok(out) => {
+                if out.exit_code != 0 {
+                    return Err(anyhow::anyhow!(
+                        "Engine [{}] returned code {} after {}ms: {}",
+                        target_engine,
+                        out.exit_code,
+                        out.execution_duration_ms,
+                        out.stdout_content.trim()
+                    ));
+                }
                 println!(
                     "  ✅ Success in {}ms (exit code: {})",
                     out.execution_duration_ms, out.exit_code
@@ -76,11 +85,12 @@ pub async fn handle(workspace: String, test: Option<String>) -> anyhow::Result<(
                 println!("  📄 Output:\n{}", out.stdout_content.trim());
             }
             Err(e) => {
-                println!(
-                    "  ❌ Test failed in {}ms: {}",
+                return Err(anyhow::anyhow!(
+                    "Engine [{}] test failed in {}ms: {}",
+                    target_engine,
                     start.elapsed().as_millis(),
                     e
-                );
+                ));
             }
         }
     }

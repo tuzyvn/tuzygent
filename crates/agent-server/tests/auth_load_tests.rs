@@ -25,8 +25,6 @@ fn calculate_percentile(sorted: &[f64], pct: f64) -> f64 {
 
 fn create_load_test_app(token: &str, allowed_origins: Vec<&str>) -> Router {
     let bus = InterAgentBus::new(16);
-    let temp_vault =
-        std::env::temp_dir().join(format!("test_vault_{}", uuid::Uuid::new_v4().simple()));
     let task_store =
         Arc::new(agent_runtime::SqliteTaskStore::memory().expect("sqlite memory store"));
     let task_service = Arc::new(agent_runtime::TaskService::new(
@@ -41,7 +39,6 @@ fn create_load_test_app(token: &str, allowed_origins: Vec<&str>) -> Router {
             supervisor: Arc::new(AgentSupervisor::new(bus.clone())),
             bus,
             workspace: "/tmp".into(),
-            vault: Arc::new(agent_engine::AccountVault::new_with_dir(temp_vault)),
             task_service,
             metrics: Arc::new(agent_server::metrics::ResilientMetricsService::default()),
         },
@@ -249,7 +246,9 @@ async fn test_auth_load_10k_http_endpoint_simulation() {
     let valid_token = "http_auth_test_key_10k";
     let app = create_load_test_app(valid_token, vec!["http://localhost:3000"]);
 
-    println!("\n>>> Simulating 10,000 HTTP requests to authenticated API endpoint (/v1/models)...");
+    println!(
+        "\n>>> Simulating 10,000 HTTP requests to authenticated API endpoint (/api/v1/agents)..."
+    );
     let start_time = Instant::now();
     let per_worker = TOTAL_REQUESTS / CONCURRENCY;
     let mut handles = Vec::with_capacity(CONCURRENCY);
@@ -273,7 +272,7 @@ async fn test_auth_load_10k_http_endpoint_simulation() {
 
                 let req = Request::builder()
                     .method("GET")
-                    .uri("/v1/models")
+                    .uri("/api/v1/agents")
                     .header("Authorization", auth_header)
                     .body(Body::empty())
                     .expect("valid http request");
@@ -336,7 +335,10 @@ async fn test_auth_load_10k_http_endpoint_simulation() {
         memory_allocated_bytes: 0,
     };
 
-    print_stats_table("10,000 HTTP /v1/models Requests with require_auth", &stats);
+    print_stats_table(
+        "10,000 HTTP /api/v1/agents Requests with require_auth",
+        &stats,
+    );
 
     assert_eq!(stats.total_requests, TOTAL_REQUESTS);
     assert_eq!(stats.successful_operations, 9_000);

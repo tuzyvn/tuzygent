@@ -13,6 +13,30 @@ tagged release.
 
 ## [Unreleased]
 
+### Added
+
+- Independent subtasks call their engine in parallel. The planner now returns `depends_on` for each subtask, and the runner starts every queued subtask whose dependencies are complete together, up to `[defaults] max_parallel_subtasks` (default `4`, `1` keeps the old order). Verification, remediation, checkpoints and events still run in plan order. A subtask without `depends_on` waits for every earlier subtask as before. `AutonomousOodaLoop::with_max_parallel_subtasks` sets the limit from the SDK.
+- `INTEGRATION.md` explains how to use Tuzygent from another project through the CLI, the REST/WebSocket daemon, the Rust SDK and MCP. The new `agent-core` example `run_goal` runs one OODA goal against another workspace with that workspace's engine and sandbox config.
+
+### Fixed
+
+- The OODA planner and remediation calls used `timeout_seconds` capped at 60 seconds, so CLI engines that took longer to plan timed out, retried and failed. Both now use the configured `timeout_seconds`.
+- `TaskService::resume_task_from_checkpoint` left an interrupted step waiting for reconciliation, and `approve_task` refuses those steps, so an interrupted task could never finish. An explicit resume is now the operator's reconciliation and runs that step again. Automatic recovery still holds it for review.
+- `SqliteTaskStore` ran SQLite calls directly on the async worker thread, so a call waiting for the connection lock (up to the 5 s busy timeout) stalled every other task on that worker. On the multi-thread runtime the calls now run in `block_in_place`.
+- `MockEngine` answers the planner prompt with a one-step JSON plan, so the `mock` engine works with the strict planner.
+- `agent-ctl run` and `agent-ctl multi-agent` report `Mission did not complete` / `Delegated mission did not complete` when planning fails, as they already did when execution failed.
+
+### Removed
+
+- Account Vault and multi-account rotation (`agent_engine::accounts`, `AccountRotatedEngine`, `agent-ctl auth`). Rotating several subscription logins to get past usage limits conflicts with the providers' terms of use.
+- The OpenAI-compatible gateway on `agent-server`: `POST /v1/chat/completions`, `GET /v1/models` and `/api/v1/auth/accounts*`, together with the `gateway` module, its `BoundedSseGate` and the `vault` field of `AppState`. Wrapping a personal subscription login as an API for other software also conflicts with those terms. Use an API-key engine (`openai_compatible`) for API access.
+- The desktop "Vault & Gateway" screen and its gateway model list.
+
+### Changed
+
+- `GET /` and `GET /dashboard` serve a read-only page of configured engines and recent tasks instead of the account manager.
+- Desktop quick chat always runs through the local SDK; daemon mode only routes autonomous OODA missions to `/api/v1/tasks/run`.
+
 ## [0.2.0] - 2026-12-03
 
 ### Added

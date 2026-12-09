@@ -19,8 +19,6 @@ use agent_server::{build_app, AppState};
 
 fn create_chaos_test_app(token: &str, allowed_origins: Vec<&str>) -> Router {
     let bus = InterAgentBus::new(16);
-    let temp_vault =
-        std::env::temp_dir().join(format!("test_vault_{}", uuid::Uuid::new_v4().simple()));
     let task_store =
         Arc::new(agent_runtime::SqliteTaskStore::memory().expect("sqlite memory store"));
     let task_service = Arc::new(agent_runtime::TaskService::new(
@@ -35,7 +33,6 @@ fn create_chaos_test_app(token: &str, allowed_origins: Vec<&str>) -> Router {
             supervisor: Arc::new(AgentSupervisor::new(bus.clone())),
             bus,
             workspace: "/tmp".into(),
-            vault: Arc::new(agent_engine::AccountVault::new_with_dir(temp_vault)),
             task_service,
             metrics: Arc::new(agent_server::metrics::ResilientMetricsService::default()),
         },
@@ -49,8 +46,6 @@ fn create_chaos_app_with_policy(
     policy: AuthFaultPolicy,
 ) -> Router {
     let bus = InterAgentBus::new(16);
-    let temp_vault =
-        std::env::temp_dir().join(format!("test_vault_{}", uuid::Uuid::new_v4().simple()));
     let task_store =
         Arc::new(agent_runtime::SqliteTaskStore::memory().expect("sqlite memory store"));
     let task_service = Arc::new(agent_runtime::TaskService::new(
@@ -65,7 +60,6 @@ fn create_chaos_app_with_policy(
             supervisor: Arc::new(AgentSupervisor::new(bus.clone())),
             bus,
             workspace: "/tmp".into(),
-            vault: Arc::new(agent_engine::AccountVault::new_with_dir(temp_vault)),
             task_service,
             metrics: Arc::new(agent_server::metrics::ResilientMetricsService::default()),
         },
@@ -643,8 +637,6 @@ async fn test_require_auth_safe_fallback_token_integration() {
         .with_fallback_token(Arc::new("fallback-backup-token".into()));
 
     let bus = InterAgentBus::new(16);
-    let temp_vault =
-        std::env::temp_dir().join(format!("test_vault_{}", uuid::Uuid::new_v4().simple()));
     let task_store =
         Arc::new(agent_runtime::SqliteTaskStore::memory().expect("sqlite memory store"));
     let task_service = Arc::new(agent_runtime::TaskService::new(
@@ -655,7 +647,6 @@ async fn test_require_auth_safe_fallback_token_integration() {
             supervisor: Arc::new(AgentSupervisor::new(bus.clone())),
             bus,
             workspace: "/tmp".into(),
-            vault: Arc::new(agent_engine::AccountVault::new_with_dir(temp_vault)),
             task_service,
             metrics: Arc::new(agent_server::metrics::ResilientMetricsService::default()),
         },
@@ -895,8 +886,6 @@ async fn test_auth_state_with_cache_axum_integration() {
     let _ = app;
     // Build router using our cached auth state
     let bus = InterAgentBus::new(16);
-    let temp_vault =
-        std::env::temp_dir().join(format!("test_vault_{}", uuid::Uuid::new_v4().simple()));
     let task_store =
         Arc::new(agent_runtime::SqliteTaskStore::memory().expect("sqlite memory store"));
     let task_service = Arc::new(agent_runtime::TaskService::new(
@@ -907,7 +896,6 @@ async fn test_auth_state_with_cache_axum_integration() {
             supervisor: Arc::new(AgentSupervisor::new(bus.clone())),
             bus,
             workspace: "/tmp".into(),
-            vault: Arc::new(agent_engine::AccountVault::new_with_dir(temp_vault)),
             task_service,
             metrics: Arc::new(agent_server::metrics::ResilientMetricsService::default()),
         },
@@ -916,7 +904,7 @@ async fn test_auth_state_with_cache_axum_integration() {
 
     let make_req = |token: &str| {
         Request::builder()
-            .uri("/v1/models")
+            .uri("/api/v1/agents")
             .method("GET")
             .header("authorization", format!("Bearer {token}"))
             .body(Body::empty())

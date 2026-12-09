@@ -44,7 +44,6 @@ pub struct AppState {
     pub supervisor: Arc<AgentSupervisor>,
     pub bus: InterAgentBus,
     pub workspace: String,
-    pub vault: Arc<agent_engine::AccountVault>,
     pub task_service: Arc<agent_runtime::TaskService>,
     pub metrics: Arc<ResilientMetricsService>,
 }
@@ -54,14 +53,12 @@ impl AppState {
         supervisor: Arc<AgentSupervisor>,
         bus: InterAgentBus,
         workspace: String,
-        vault: Arc<agent_engine::AccountVault>,
         task_service: Arc<agent_runtime::TaskService>,
     ) -> Self {
         Self {
             supervisor,
             bus,
             workspace,
-            vault,
             task_service,
             metrics: Arc::new(ResilientMetricsService::default()),
         }

@@ -12,8 +12,8 @@ pub mod update;
 
 pub use benchmark::{CliBenchmarkHarness, CliBenchmarkStats};
 pub use cli::{
-    exit_codes, AuthAction, Cli, CliExecutionBuffer, Commands, InspectArgs, InspectTarget,
-    OutputFormat, RigAction, SafeExitCode,
+    exit_codes, Cli, CliExecutionBuffer, Commands, InspectArgs, InspectTarget, OutputFormat,
+    RigAction, SafeExitCode,
 };
 pub use commands::{
     execute_command_resilient, execute_replay_or_fork, inspect_checkpoints, run_command,

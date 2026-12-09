@@ -842,3 +842,96 @@ async fn test_subtask_executor_isolated_scratchpad_anti_snoop_and_cleanup(
 
     Ok(())
 }
+
+#[tokio::test]
+async fn routed_subtasks_use_distinct_models_and_reject_text_only_for_tools() {
+    use std::io::{Read, Write};
+    use agent_runtime::ooda::routing::ModelRouter;
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let address = listener.local_addr().unwrap();
+    let seen = Arc::new(Mutex::new(Vec::<String>::new()));
+    let captured = seen.clone();
+    let server = std::thread::spawn(move || {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        while captured.lock().unwrap().len() < 2 && std::time::Instant::now() < deadline {
+            let (mut socket, _) = match listener.accept() { Ok(v) => v, Err(_) => { std::thread::sleep(std::time::Duration::from_millis(10)); continue; } };
+            socket.set_read_timeout(Some(std::time::Duration::from_secs(5))).unwrap();
+            let mut data = Vec::new();
+            let mut buf = [0; 4096];
+            loop {
+                let n = socket.read(&mut buf).unwrap();
+                if n == 0 { break; }
+                data.extend_from_slice(&buf[..n]);
+                if let Some(pos) = data.windows(4).position(|w| w == b"\r\n\r\n") {
+                    let headers = String::from_utf8_lossy(&data[..pos]);
+                    let len: usize = headers.lines().find_map(|l| l.to_lowercase().strip_prefix("content-length:").and_then(|v| v.trim().parse().ok())).unwrap();
+                    if data.len() >= pos + 4 + len {
+                        let body: serde_json::Value = serde_json::from_slice(&data[pos + 4..pos + 4 + len]).unwrap();
+                        captured.lock().unwrap().push(body["model"].as_str().unwrap().to_string());
+                        break;
+                    }
+                }
+            }
+            let body = r#"{"choices":[{"message":{"content":"done"}}]}"#;
+            write!(socket, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body).unwrap();
+        }
+    });
+    let mut config = agent_engine::EnginesConfig::default();
+    config.merge_toml(&format!(r#"
+        [model_routing]
+        enabled = true
+        [model_routing.routes]
+        analysis = ["analysis"]
+        summary = ["summary"]
+        implementation = ["analysis"]
+        [engines.analysis]
+        kind = "openai_compatible"
+        base_url = "http://{address}/v1"
+        model = "analysis-id"
+        [engines.summary]
+        kind = "openai_compatible"
+        base_url = "http://{address}/v1"
+        model = "summary-id"
+    "#)).unwrap();
+    let router = ModelRouter::new(config, None);
+    let env = TestEnv::new("routed_subtasks");
+    let (executor, _, _) = setup_test_executor(Arc::new(agent_engine::MockEngine::new("fallback")), None, env.path());
+    let executor = executor.with_model_router(router.clone()).with_auto_approve(true);
+    let mut task = Task::new("goal", "goal", Priority::Normal);
+    for (id, kind) in [("one", "analysis"), ("two", "summary")] {
+        let mut step = SubTask::new(id, kind, "Produce text", "done");
+        step.work_type = Some(kind.into());
+        step.required_tools = Some(vec![]);
+        task.subtasks.push(step);
+    }
+    let outcome = executor.execute_queue(&mut task, env.path(), "", &mut vec![], &mut String::new()).await.unwrap();
+    assert!(matches!(outcome, QueueExecutionOutcome::Completed));
+    let mut restricted = Task::new("restricted", "restricted", Priority::Normal);
+    let mut step = SubTask::new("three", "write", "write a file", "done");
+    step.work_type = Some("implementation".into());
+    step.required_tools = Some(vec!["file_write".into()]);
+    restricted.subtasks.push(step);
+    let result = executor.execute_queue(&mut restricted, env.path(), "", &mut vec![], &mut String::new()).await.unwrap();
+    assert!(matches!(result, QueueExecutionOutcome::Failed { .. }));
+    let mut legacy_task = Task::new("old", "old", Priority::Normal);
+    legacy_task.subtasks.push(SubTask::new("old", "old", "write a file", "done"));
+    let result = executor.execute_queue(&mut legacy_task, env.path(), "", &mut vec![], &mut String::new()).await.unwrap();
+    assert!(matches!(result, QueueExecutionOutcome::Failed { .. }));
+    server.join().unwrap();
+    assert_eq!(*seen.lock().unwrap(), vec!["analysis-id", "summary-id"]);
+}
+
+#[tokio::test]
+async fn legacy_subtask_uses_existing_engine_with_routing_disabled() {
+    use agent_runtime::ooda::routing::ModelRouter;
+    let env = TestEnv::new("legacy_routing");
+    let (executor, _, _) = setup_test_executor(Arc::new(agent_engine::MockEngine::new("legacy")), None, env.path());
+    let _router = ModelRouter::new(agent_engine::EnginesConfig::default(), None);
+    let executor = executor.with_auto_approve(true);
+    let mut task = Task::new("legacy", "legacy", Priority::Normal);
+    let legacy = r#"{"id":"old","title":"old","command_or_prompt":"hello","expected_verification":"done","status":"Queued"}"#;
+    task.subtasks.push(serde_json::from_str(legacy).unwrap());
+    let result = executor.execute_queue(&mut task, env.path(), "", &mut vec![], &mut String::new()).await.unwrap();
+    assert!(matches!(result, QueueExecutionOutcome::Completed));
+}

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Tuzygent Desktop
+Comment=Pure-Rust Control Center for Tuzygent Multi-Agent Orchestrator
+Exec=/home/fox/.local/bin/tuzygent-desktop
+Path=/home/fox/Projects/tuzygent
+Icon=tuzygent-desktop
+Terminal=false
+Categories=Development;System;
+StartupWMClass=tuzygent-desktop
+Keywords=tuzygent;agent;ooda;workflow;mcp;

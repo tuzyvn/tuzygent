@@ -24,9 +24,6 @@ fn state(bus: InterAgentBus) -> AppState {
         supervisor: Arc::new(AgentSupervisor::new(bus.clone())),
         bus,
         workspace: "/tmp".into(),
-        vault: Arc::new(agent_engine::AccountVault::new_with_dir(
-            std::env::temp_dir().join(format!("ws_test_vault_{}", uuid::Uuid::new_v4().simple())),
-        )),
         task_service: Arc::new(agent_runtime::TaskService::new(
             Arc::new(agent_runtime::SqliteTaskStore::memory().unwrap()),
             "/tmp",

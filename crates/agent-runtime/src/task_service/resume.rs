@@ -7,7 +7,8 @@ use tracing::info;
 
 impl TaskService {
     /// Resumes an interrupted, waiting-approval, or canceled task safely from its last saved checkpoint.
-    /// Completed subtasks are retained and skipped, while in-flight or interrupted subtasks are sanitized to Queued.
+    /// Completed subtasks are retained and skipped. Calling this is the operator's
+    /// reconciliation, so interrupted subtasks run again.
     pub async fn resume_task_from_checkpoint(
         &self,
         id: &TaskId,
@@ -27,12 +28,12 @@ impl TaskService {
                 cp.verify_integrity_for_task(id).map_err(|e| {
                     anyhow!("Checkpoint integrity verification failed for task {id}: {e}")
                 })?;
-                cp.sanitize_for_resume();
+                cp.reconcile_for_operator_resume();
                 cp
             }
             None => {
                 let mut cp = TaskCheckpoint::new(task.id.clone(), task.subtasks.clone());
-                cp.sanitize_for_resume();
+                cp.reconcile_for_operator_resume();
                 cp
             }
         };

@@ -99,9 +99,6 @@ mod tests {
             supervisor: Arc::new(AgentSupervisor::new(bus.clone())),
             bus,
             workspace: "/tmp".into(),
-            vault: Arc::new(agent_engine::AccountVault::new_with_dir(
-                std::env::temp_dir().join(format!("test-vault-{}", uuid::Uuid::new_v4())),
-            )),
             task_service: Arc::new(agent_runtime::TaskService::new(
                 task_store, "/tmp", 2, None, None,
             )),

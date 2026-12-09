@@ -3,7 +3,6 @@
 #![deny(clippy::cloned_instead_of_copied)]
 #![deny(suspicious_double_ref_op)]
 
-pub mod accounts;
 pub mod api;
 pub mod backoff;
 pub mod cli;
@@ -13,12 +12,6 @@ pub mod router;
 pub mod tmux;
 pub mod traits;
 
-pub use accounts::chaos as accounts_chaos;
-pub use accounts::{
-    AccountBenchmarkHarness, AccountBenchmarkStats, AccountEngineKind, AccountError, AccountFault,
-    AccountFaultPolicy, AccountProfile, AccountRotatedEngine, AccountStatus, AccountVault,
-    ResilientAccountManager, SafeAccountProfile,
-};
 pub use api::chaos as api_chaos;
 pub use api::{
     custom_api, is_retryable_api_error_message, is_retryable_engine_error, openai_compat,

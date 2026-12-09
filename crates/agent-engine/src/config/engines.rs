@@ -6,15 +6,29 @@ use super::security::SecurityConfig;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SingleEngineConfig {
-    pub kind: String, // "antigravity", "claude_code", "codex", "generic", "openai", "mock"
+    pub kind: String, // "antigravity", "claude_code", "codex", "generic", "openai_compatible", "mock"
     pub binary_path: Option<String>,
     #[serde(default)]
     pub args: Vec<String>,
     pub model: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub base_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub credential_profile: Option<String>,
     pub interactive_fallback: Option<String>,
     pub output_parser: Option<String>,
     #[serde(default)]
     pub env: HashMap<String, String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ModelRouting {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default)]
+    pub tool_engines: Vec<String>,
+    #[serde(default)]
+    pub routes: HashMap<String, Vec<String>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -25,6 +39,8 @@ pub struct EnginesConfig {
     pub security: SecurityConfig,
     #[serde(default)]
     pub engines: HashMap<String, SingleEngineConfig>,
+    #[serde(default)]
+    pub model_routing: ModelRouting,
 }
 
 impl Default for EnginesConfig {
@@ -44,6 +60,8 @@ impl Default for EnginesConfig {
                     "{prompt}".to_string(),
                 ],
                 model: None,
+                base_url: None,
+                credential_profile: None,
                 interactive_fallback: Some("tmux".to_string()),
                 output_parser: Some("json_stream".to_string()),
                 env: HashMap::new(),
@@ -62,6 +80,8 @@ impl Default for EnginesConfig {
                     "json".to_string(),
                 ],
                 model: None,
+                base_url: None,
+                credential_profile: None,
                 interactive_fallback: Some("tmux".to_string()),
                 output_parser: Some("json".to_string()),
                 env: HashMap::new(),
@@ -75,6 +95,8 @@ impl Default for EnginesConfig {
                 binary_path: None,
                 args: vec![],
                 model: None,
+                base_url: None,
+                credential_profile: None,
                 interactive_fallback: None,
                 output_parser: Some("codex_jsonl".into()),
                 env: HashMap::new(),
@@ -85,6 +107,7 @@ impl Default for EnginesConfig {
             defaults: DefaultsConfig::default(),
             security: SecurityConfig::default(),
             engines,
+            model_routing: ModelRouting::default(),
         }
     }
 }
@@ -105,6 +128,9 @@ impl EnginesConfig {
         if !other.defaults.sandbox_image.is_empty() {
             self.defaults.sandbox_image = other.defaults.sandbox_image;
         }
+        if other.defaults.max_parallel_subtasks > 0 {
+            self.defaults.max_parallel_subtasks = other.defaults.max_parallel_subtasks;
+        }
 
         if !other.security.allowed_env_vars.is_empty() {
             self.security.allowed_env_vars = other.security.allowed_env_vars;
@@ -119,6 +145,9 @@ impl EnginesConfig {
             self.security.redact_secrets = other.security.redact_secrets;
         }
 
+        if other.model_routing.enabled || !other.model_routing.routes.is_empty() {
+            self.model_routing = other.model_routing;
+        }
         for (k, v) in other.engines {
             self.engines.insert(k, v);
         }

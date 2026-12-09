@@ -55,14 +55,17 @@ pub use sharded::{ShardedCoreAgentRunner, SHARD_COUNT};
 pub mod prelude {
     pub use agent_domain::{
         default_subagent_roster, discover_workspace_roster, escape_provenance_notes,
-        format_provenance_note, format_provenance_note_with, holds_credential, is_secret_key_name,
-        load_subagents_from_dir, mask_secret, redact_json_value, redact_secrets_in_text,
+        evaluate_monotonic_gate, extract_reference_keys, format_provenance_note,
+        format_provenance_note_with, holds_credential, is_secret_key_name, load_subagents_from_dir,
+        mask_secret, normalized_levenshtein_similarity, redact_json_value, redact_secrets_in_text,
         roster_to_rig_spec, sanitize_note_field, wrap_with_provenance, AgentId, AgentIdentity,
-        AgentMission, AgentPersonaProfile, AgentRole, AgentSoul, AutonomyLevel, GuardrailPolicy,
-        InterAgentEvent, PersonaId, Priority, ProvenanceAuthority, ProvenanceEnvelope, RedLineRule,
-        RigSnapshot, RigSpec, SeatSnapshot, SubTask, SubagentFrontmatter, SubagentSpec, Task,
-        TaskError, TaskId, TaskStatus, VoiceEngineType, VoiceProfile, CONSENT_RULE,
-        PROVENANCE_SYSTEM_RULE,
+        AgentMission, AgentPersonaProfile, AgentRole, AgentSoul, AutonomyLevel,
+        CandidateReference, EvidenceItem, EvidenceRegistry, GroundingAuditReport, GroundingPolicy,
+        GuardrailPolicy, InterAgentEvent, MonotonicDecision, PanelRubricScore, PersonaId, Priority,
+        ProvenanceAuthority, ProvenanceEnvelope, RedLineRule, RefinementPolicy, RejectedCandidate,
+        RigSnapshot, RigSpec, RubricScore, SeatSnapshot, SubTask, SubagentFrontmatter,
+        SubagentSpec, Task, TaskError, TaskId, TaskStatus, VerificationMatchPolicy,
+        VerifiedEvidenceEntry, VoiceEngineType, VoiceProfile, CONSENT_RULE, PROVENANCE_SYSTEM_RULE,
     };
     pub use agent_engine::{
         api::OpenAiCompatibleEngine, cli::AntigravityEngine, cli::ClaudeCodeEngine,
@@ -74,16 +77,20 @@ pub mod prelude {
         ScopeAccess, ScopedScratchpad, ScratchpadManager, SkillRegistry,
     };
     pub use agent_runtime::{
-        classify_shell_error, failure_signature, filter_sandbox_env_whitelist,
+        classify_shell_error, enforce_runtime_output_contract, execute_grounding_gate_node,
+        execute_refinement_node, failure_signature, filter_sandbox_env_whitelist,
         is_sandbox_env_allowed, normalize_signature_text, verify_sandbox_plan, AgentSupervisor,
-        AutoJudge, AutoJudgeConfig, AutonomousOodaLoop, CandidateScorecard, CoordinateBotsRequest,
-        CoordinationBatchResult, CoordinationContext, CoordinationReplyMode, ExecutionLoopConfig,
+        ArtifactEvaluator, ArtifactRefiner, AutoJudge, AutoJudgeConfig, AutonomousOodaLoop,
+        CandidateScorecard, CoordinateBotsRequest, CoordinationBatchResult, CoordinationContext,
+        CoordinationReplyMode, EngineArtifactRefiner, EngineCriticPanel, ExecutionLoopConfig,
         ExecutionLoopGuard, FailureSignature, InterAgentBus, IsolationMode, KernelOperator,
-        LoopVerdict, RepeatDetector, RepeatObservation, ResilientWorkspaceManager, RoomTargetInfo,
-        SandboxConfig, SandboxDriverKind, SandboxEnvironment, SandboxMutation,
-        SandboxSelfCheckReport, SandboxSpec, TeammateTurnResult, TournamentCandidate,
-        TournamentExecutor, TournamentOutcome, WorkflowOrchestrator, WorkspaceBenchmarkHarness,
-        WorkspaceManager, WsRpcClient, DEFAULT_MAX_COORDINATION_DEPTH, MAX_COORDINATE_BOTS,
+        LoopVerdict, MonotonicRefinementEngine, OrchestratedSynthesisConfig, ParallelBranchSpec,
+        RefinementOutcome, RefinementRoundRecord, RefinementStopReason, RepeatDetector,
+        RepeatObservation, ResilientWorkspaceManager, RoomTargetInfo, SandboxConfig,
+        SandboxDriverKind, SandboxEnvironment, SandboxMutation, SandboxSelfCheckReport,
+        SandboxSpec, TeammateTurnResult, TournamentCandidate, TournamentExecutor,
+        TournamentOutcome, WorkflowOrchestrator, WorkspaceBenchmarkHarness, WorkspaceManager,
+        WsRpcClient, DEFAULT_MAX_COORDINATION_DEPTH, MAX_COORDINATE_BOTS,
         SANDBOX_CPU_TOPOLOGY_PATHS, SANDBOX_ENV_NEVER_LIST,
     };
 

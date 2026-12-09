@@ -117,6 +117,17 @@ pub struct SubTask {
     pub title: String,
     pub command_or_prompt: String,
     pub expected_verification: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub work_type: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub required_tools: Option<Vec<String>>,
+    /// IDs of earlier subtasks that must complete before this one starts.
+    ///
+    /// `None` keeps the original order: the subtask waits for every earlier subtask.
+    /// `Some(ids)` lets the runner start it as soon as those subtasks are complete, in
+    /// parallel with other ready subtasks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub depends_on: Option<Vec<String>>,
     pub status: TaskStatus,
     #[serde(default)]
     pub retry_count: u32,
@@ -144,6 +155,9 @@ impl SubTask {
             title: title.to_string(),
             command_or_prompt: command_or_prompt.to_string(),
             expected_verification: expected_verification.to_string(),
+            work_type: None,
+            required_tools: None,
+            depends_on: None,
             status: TaskStatus::Queued,
             retry_count: 0,
             parent_subtask_id: None,
@@ -167,6 +181,9 @@ impl SubTask {
             title: title.to_string(),
             command_or_prompt: command_or_prompt.to_string(),
             expected_verification: format!("Remediate and resolve failure from {}", parent_id),
+            work_type: None,
+            required_tools: None,
+            depends_on: None,
             status: TaskStatus::Queued,
             retry_count: retry,
             parent_subtask_id: Some(parent_id.to_string()),

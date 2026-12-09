@@ -1,5 +1,7 @@
 pub mod agent;
 pub mod control_flow;
+pub mod paper_orchestra;
+mod paper_orchestra_ctx;
 pub mod sub_workflow;
 pub mod tool;
 pub mod types;
@@ -8,6 +10,7 @@ pub use agent::execute_agent_node;
 pub use control_flow::{
     execute_approval_node, execute_consensus_gate_node, execute_router_node, execute_trigger_node,
 };
+pub use paper_orchestra::{execute_grounding_gate_node, execute_refinement_node};
 pub use sub_workflow::execute_sub_workflow_node;
 pub use tool::execute_tool_node;
 pub use types::{NodeExecutionContext, NodeExecutionOutcome};
@@ -47,6 +50,16 @@ pub async fn execute_node(
         "consensusGateNode" | "consensusGate" | "ConsensusGate" => {
             Ok(execute_consensus_gate_node(node, ctx.context_state))
         }
+        "refinementNode" | "monotonicRefinementNode" => {
+            execute_refinement_node(orchestrator, workflow, node, current_id, &node_label, ctx)
+                .await
+        }
+        "groundingGateNode" | "evidenceGateNode" => Ok(execute_grounding_gate_node(
+            workflow,
+            node,
+            current_id,
+            ctx.context_state,
+        )),
         "subWorkflowNode" | "workflowNode" => Ok(execute_sub_workflow_node(
             orchestrator,
             workflow,

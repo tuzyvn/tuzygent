@@ -142,7 +142,7 @@ impl AutonomousOodaLoop {
 
         if task.subtasks.is_empty() {
             let decomposer = self.decomposer();
-            let dynamic_subtasks = tokio::select! {
+            let planned = tokio::select! {
                 biased;
                 _ = super::wait_for_cancellation(&self.cancellation_token) => {
                     let reason = "Canceled by user request".to_string();
@@ -159,6 +159,21 @@ impl AutonomousOodaLoop {
                     &long_term_ctx,
                 ).instrument(decide_span.clone()) => result,
             };
+            let mut dynamic_subtasks = match planned {
+                Ok(subtasks) => subtasks,
+                Err(error) => {
+                    self.handle_task_failure(task, &mut sandbox, &active_workdir, &error).await;
+                    return Err(error);
+                }
+            };
+            if self.model_router.is_some() {
+                for subtask in &mut dynamic_subtasks {
+                    if subtask.work_type.is_none() || subtask.required_tools.is_none() {
+                        subtask.work_type = Some("implementation".into());
+                        subtask.required_tools = Some(vec!["unknown".into()]);
+                    }
+                }
+            }
             task.subtasks = dynamic_subtasks;
         }
 

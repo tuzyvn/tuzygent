@@ -1,5 +1,4 @@
 pub mod agent;
-pub mod auth;
 pub mod benchmark;
 pub mod demo;
 pub mod engines;
@@ -62,7 +61,8 @@ pub async fn run_command(cli: Cli) -> anyhow::Result<()> {
             workflow_id,
             catalog_path,
             workspace,
-        } => workflow::handle(workflow_id, catalog_path, workspace).await?,
+            max_parallelism,
+        } => workflow::handle(workflow_id, catalog_path, workspace, max_parallelism).await?,
         Commands::DemoMultiAgent { engine, workspace } => {
             demo::multi_agent(engine, workspace).await?
         }
@@ -70,7 +70,6 @@ pub async fn run_command(cli: Cli) -> anyhow::Result<()> {
         Commands::PersonaInspect { path } => persona::inspect(path).await?,
         Commands::InitSamplePersonas { output_dir } => persona::init_samples(output_dir).await?,
         Commands::Rig { action } => rig::handle(action).await?,
-        Commands::Auth { action } => auth::handle(action).await?,
         Commands::Mcp { workspace } => mcp::handle(workspace).await?,
     }
 

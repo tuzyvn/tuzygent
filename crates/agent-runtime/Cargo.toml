@@ -30,6 +30,7 @@ libc = "0.2"
 sha2.workspace = true
 rusqlite = { version = "0.32", features = ["bundled"] }
 async-trait.workspace = true
+futures.workspace = true
 pin-project-lite = { workspace = true }
 
 [dev-dependencies]

@@ -144,6 +144,7 @@ impl ComputeEngine for AntigravityEngine {
                 .await?;
         let mut accumulated_text = String::new();
         let mut final_response = String::new();
+        let mut result_error = String::new();
         let mut total_usage = AntigravityUsage {
             input_tokens: 0,
             output_tokens: 0,
@@ -181,6 +182,9 @@ impl ComputeEngine for AntigravityEngine {
                             if !res.response.is_empty() {
                                 final_response = res.response;
                             }
+                            if !res.error.is_empty() {
+                                result_error = res.error;
+                            }
                             if let Some(u) = res.usage {
                                 total_usage = u;
                             }
@@ -213,6 +217,8 @@ impl ComputeEngine for AntigravityEngine {
             warn!("⚠️ [Antigravity] Emitted empty output on success, applying fallback notice");
             final_output = "[Antigravity Completed Execution with Zero Direct Output]".to_string();
         }
+        let stderr_text = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        final_output = merge_error_output(final_output, &result_error, &stderr_text, status.success());
 
         if total_usage.total_tokens > 0 {
             info!(
@@ -238,101 +244,31 @@ impl ComputeEngine for AntigravityEngine {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::{
-        AntigravityResultEvent, AntigravityStepUpdate, AntigravityStreamEvent, AntigravityUsage,
-    };
-    use serde::Serialize;
-    use serde_json::{json, Value};
-
-    fn assert_json_round_trip<T>(wire_json: Value)
-    where
-        T: serde::de::DeserializeOwned + Serialize,
-    {
-        let decoded: T = serde_json::from_value(wire_json.clone()).expect("decode wire JSON");
-        let encoded = serde_json::to_value(decoded).expect("encode wire JSON");
-        assert_eq!(encoded, wire_json);
+fn merge_error_output(
+    mut final_output: String,
+    result_error: &str,
+    stderr_text: &str,
+    success: bool,
+) -> String {
+    if success {
+        return final_output;
     }
-
-    #[test]
-    fn usage_serialization_matches_wire_fields_and_defaults_missing_counters(
-    ) -> Result<(), serde_json::Error> {
-        assert_json_round_trip::<AntigravityUsage>(json!({
-            "input_tokens": 12,
-            "output_tokens": 8,
-            "thinking_tokens": 3,
-            "total_tokens": 23
-        }));
-
-        let usage: AntigravityUsage = serde_json::from_value(json!({}))?;
-        assert_eq!(usage.input_tokens, 0);
-        assert_eq!(usage.output_tokens, 0);
-        assert_eq!(usage.thinking_tokens, 0);
-        assert_eq!(usage.total_tokens, 0);
-
-        Ok(())
+    let err = result_error.trim();
+    if !err.is_empty() && !final_output.contains(err) {
+        if !final_output.trim().is_empty() {
+            final_output.push('\n');
+        }
+        final_output.push_str(err);
     }
-
-    #[test]
-    fn usage_with_invalid_counter_returns_deserialization_error() {
-        let result = serde_json::from_value::<AntigravityUsage>(json!({
-            "input_tokens": "not-a-number"
-        }));
-
-        assert!(
-            result.is_err(),
-            "invalid counter should be reported as an error"
-        );
+    let se = stderr_text.trim();
+    if !se.is_empty() && !final_output.contains(se) {
+        if !final_output.trim().is_empty() {
+            final_output.push_str("\n[stderr] ");
+        }
+        final_output.push_str(se);
     }
-
-    #[test]
-    fn step_update_serialization_matches_wire_fields() {
-        assert_json_round_trip::<AntigravityStepUpdate>(json!({
-            "conversation_id": "conversation-1",
-            "step_index": 2,
-            "state": "running",
-            "step_type": "assistant",
-            "text_delta": "hello",
-            "usage": {
-                "input_tokens": 12,
-                "output_tokens": 8,
-                "thinking_tokens": 3,
-                "total_tokens": 23
-            }
-        }));
-    }
-
-    #[test]
-    fn result_event_serialization_matches_wire_fields() {
-        assert_json_round_trip::<AntigravityResultEvent>(json!({
-            "conversation_id": "conversation-1",
-            "status": "completed",
-            "response": "final answer",
-            "error": "",
-            "usage": {
-                "input_tokens": 12,
-                "output_tokens": 8,
-                "thinking_tokens": 3,
-                "total_tokens": 23
-            }
-        }));
-    }
-
-    #[test]
-    fn stream_event_serialization_matches_nested_wire_fields() {
-        assert_json_round_trip::<AntigravityStreamEvent>(json!({
-            "event": "step_update",
-            "conversation_id": "conversation-1",
-            "step_update": {
-                "conversation_id": "conversation-1",
-                "step_index": 2,
-                "state": "running",
-                "step_type": "assistant",
-                "text_delta": "hello",
-                "usage": null
-            },
-            "result": null
-        }));
-    }
+    final_output
 }
+
+#[cfg(test)]
+mod tests;
