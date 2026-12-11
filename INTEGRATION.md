@@ -146,7 +146,7 @@ Tuzygent ghi dữ liệu runtime vào workspace:
 
 ### 2.7. Bộ nhớ dài hạn Hindsight 3 tầng (tuỳ chọn)
 
-Khi chạy Tuzygent làm nhân tác tử cho hệ thống nhiều dự án và nhiều persona, có thể bật thêm Hindsight (`TUZYGENT_HINDSIGHT=1`) để cô lập bộ nhớ theo 3 tầng bank độc lập (`Shared`, `Project` từ `HINDSIGHT_PROJECT_ID` hoặc canonical workspace path + SHA-256, và `Persona`). Chi tiết biến môi trường, ánh xạ provider từ `EngineKind` và mẫu MCP xem tại [HINDSIGHT_INTEGRATION.md](HINDSIGHT_INTEGRATION.md) và [examples/hindsight-mcp.json](examples/hindsight-mcp.json).
+Khi chạy Tuzygent làm nhân tác tử cho hệ thống nhiều dự án và nhiều persona, sau khi chạy `./scripts/bootstrap.sh` hoặc `./examples/hindsight_setup.sh`, Hindsight sẽ **tự động kích hoạt** (hoặc bật/tắt tường minh qua `TUZYGENT_HINDSIGHT=1|0`) để cô lập bộ nhớ theo 3 tầng bank độc lập (`Shared`, `Project` từ `HINDSIGHT_PROJECT_ID` hoặc canonical workspace path + SHA-256, và `Persona`). Chi tiết biến môi trường, ánh xạ provider từ `EngineKind` và mẫu MCP xem tại [HINDSIGHT_INTEGRATION.md](HINDSIGHT_INTEGRATION.md) và [examples/hindsight-mcp.json](examples/hindsight-mcp.json).
 
 ---
 

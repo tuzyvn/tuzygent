@@ -6,12 +6,15 @@ use agent_memory::{HindsightClient, HindsightConfig, MemoryScope};
 pub(crate) fn build_client(
     workspace_dir: &str,
     persona_id: &str,
-    hindsight_provider: Option<&str>,
+    engine_name: Option<&str>,
 ) -> Option<HindsightClient> {
-    HindsightConfig::from_env_for_context(
+    let allow_auto_profile = !engine_name.is_some_and(|n| n.eq_ignore_ascii_case("mock"));
+    let hindsight_provider = engine_name.and_then(agent_memory::provider_for_engine_name);
+    HindsightConfig::from_env_for_context_with_auto(
         Path::new(workspace_dir),
         Some(persona_id),
         hindsight_provider,
+        allow_auto_profile,
     )
     .and_then(|cfg| match HindsightClient::new(cfg) {
         Ok(client) => Some(client),

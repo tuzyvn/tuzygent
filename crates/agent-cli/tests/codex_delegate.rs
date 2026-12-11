@@ -34,6 +34,7 @@ fn run_command_delegates_to_configured_codex() {
     .unwrap();
     for explicit in [true, false] {
         let mut command = Command::new(env!("CARGO_BIN_EXE_agent-ctl"));
+        command.env("TUZYGENT_HINDSIGHT", "0");
         command.args([
             "run",
             "--agent-id",
@@ -59,6 +60,7 @@ fn run_command_delegates_to_configured_codex() {
     }
     for explicit in [true, false] {
         let mut command = Command::new(env!("CARGO_BIN_EXE_agent-ctl"));
+        command.env("TUZYGENT_HINDSIGHT", "0");
         command.args(["multi-agent", "--workspace", directory.to_str().unwrap()]);
         if explicit {
             command.args(["--engine", "codex"]);
@@ -116,6 +118,7 @@ fn run_command_delegates_to_configured_codex() {
         .replace("CODEX_TEST_CASE = \"ooda\"", "CODEX_TEST_CASE = \"exit\"");
     std::fs::write(directory.join("tuzygent.toml"), config).unwrap();
     let failed = Command::new(env!("CARGO_BIN_EXE_agent-ctl"))
+        .env("TUZYGENT_HINDSIGHT", "0")
         .args([
             "run",
             "--agent-id",

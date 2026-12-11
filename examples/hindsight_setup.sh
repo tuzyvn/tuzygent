@@ -67,7 +67,8 @@ echo "==> Configuring hindsight-embed profile '$PROFILE' (HINDSIGHT_API_LLM_PROV
 hindsight-embed configure --profile "$PROFILE" --env "HINDSIGHT_API_LLM_PROVIDER=$PROVIDER"
 
 echo ""
-echo "Done! Next steps:"
+echo "Done! Hindsight is configured for profile '$PROFILE' and is automatically used by Tuzygent."
+echo "Next steps (optional):"
 echo "  1. Check daemon/profile: hindsight-embed profile list"
 echo "  2. Run smoke test:       ./examples/hindsight_smoke.sh"
-echo "  3. Enable in Tuzygent:   TUZYGENT_HINDSIGHT=1 cargo run -p agent-cli -- run --workspace . --goal \"...\""
+echo "  3. Disable if needed:    TUZYGENT_HINDSIGHT=0 agent-ctl run --workspace . --goal \"...\""

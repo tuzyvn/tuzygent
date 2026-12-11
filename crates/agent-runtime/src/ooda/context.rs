@@ -51,7 +51,7 @@ pub(crate) async fn orient_context(
     workspace_dir: &str,
     persona: &Option<AgentPersonaProfile>,
     task: &Task,
-    hindsight_provider: Option<&str>,
+    engine_name: Option<&str>,
 ) -> Result<
     (
         agent_memory::MemoryService,
@@ -65,8 +65,7 @@ pub(crate) async fn orient_context(
         .map(|p| p.identity.id.0.clone())
         .or_else(|| task.assigned_agent.as_ref().map(|a| a.0.clone()))
         .unwrap_or_else(|| "anonymous".into());
-    let hindsight_client =
-        super::hindsight::build_client(workspace_dir, &persona_id, hindsight_provider);
+    let hindsight_client = super::hindsight::build_client(workspace_dir, &persona_id, engine_name);
     orient_context_with_hindsight(workspace_dir, persona, task, hindsight_client).await
 }
 

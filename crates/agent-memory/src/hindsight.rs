@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use anyhow::{anyhow, Context, Result};
@@ -121,6 +121,17 @@ impl HindsightConfig {
         persona_id: Option<&str>,
         engine_provider: Option<&str>,
     ) -> Option<Self> {
+        Self::from_env_for_context_with_auto(workspace, persona_id, engine_provider, true)
+    }
+
+    /// Resolves configuration, optionally disabling auto-detection of `~/.hindsight/profiles/<profile>.env`
+    /// (used by OODA when running under `EngineKind::Mock` so tests stay isolated).
+    pub fn from_env_for_context_with_auto(
+        workspace: &Path,
+        persona_id: Option<&str>,
+        engine_provider: Option<&str>,
+        allow_auto_profile: bool,
+    ) -> Option<Self> {
         let toggle = std::env::var("TUZYGENT_HINDSIGHT")
             .ok()
             .map(|v| v.trim().to_ascii_lowercase());
@@ -128,9 +139,15 @@ impl HindsightConfig {
             return None;
         }
 
+        let profile =
+            non_empty_env("HINDSIGHT_EMBED_PROFILE").unwrap_or_else(|| DEFAULT_PROFILE.to_string());
+        let profile_path = profile_env_path(&profile);
+        let profile_configured =
+            allow_auto_profile && profile_path.as_deref().is_some_and(Path::is_file);
+
         let explicit_url = non_empty_env("HINDSIGHT_API_URL");
         let enabled_by_toggle = matches!(toggle.as_deref(), Some("1" | "true" | "on" | "yes"));
-        if !enabled_by_toggle && explicit_url.is_none() {
+        if !enabled_by_toggle && explicit_url.is_none() && !profile_configured {
             return None;
         }
 
@@ -139,10 +156,16 @@ impl HindsightConfig {
                 v.to_ascii_lowercase().as_str(),
                 "0" | "false" | "off" | "no"
             ),
-            None => enabled_by_toggle && explicit_url.is_none(),
+            None => (enabled_by_toggle || profile_configured) && explicit_url.is_none(),
         };
 
         let base_url = explicit_url
+            .or_else(|| {
+                profile_path
+                    .as_deref()
+                    .and_then(read_profile_port)
+                    .map(|port| format!("http://127.0.0.1:{port}"))
+            })
             .unwrap_or_else(|| DEFAULT_BASE_URL.to_string())
             .trim_end_matches('/')
             .to_string();
@@ -170,8 +193,7 @@ impl HindsightConfig {
             api_token: non_empty_env("HINDSIGHT_API_TOKEN"),
             bank_id,
             banks,
-            profile: non_empty_env("HINDSIGHT_EMBED_PROFILE")
-                .unwrap_or_else(|| DEFAULT_PROFILE.to_string()),
+            profile,
             llm_provider,
             embed_bin: non_empty_env("HINDSIGHT_EMBED_BIN")
                 .unwrap_or_else(|| "hindsight-embed".to_string()),
@@ -512,6 +534,35 @@ fn non_empty_env(key: &str) -> Option<String> {
         .filter(|v| !v.is_empty())
 }
 
+fn profile_env_path(profile: &str) -> Option<PathBuf> {
+    let base = non_empty_env("HINDSIGHT_HOME")
+        .map(PathBuf::from)
+        .or_else(|| {
+            non_empty_env("HOME")
+                .or_else(|| non_empty_env("USERPROFILE"))
+                .map(|h| PathBuf::from(h).join(".hindsight"))
+        })?;
+    Some(base.join("profiles").join(format!("{profile}.env")))
+}
+
+fn read_profile_port(path: &Path) -> Option<u16> {
+    let content = std::fs::read_to_string(path).ok()?;
+    for line in content.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        if let Some(val) = trimmed.strip_prefix("HINDSIGHT_API_PORT=") {
+            if let Ok(port) = val.trim().trim_matches('"').parse::<u16>() {
+                if port > 0 {
+                    return Some(port);
+                }
+            }
+        }
+    }
+    None
+}
+
 fn resolve_project_key(workspace: &Path) -> String {
     if let Some(explicit) = non_empty_env("HINDSIGHT_PROJECT_ID") {
         return sanitize_identifier(&explicit, "tuzygent-default");
@@ -794,5 +845,21 @@ mod tests {
         let client = HindsightClient::new(cfg).expect("build client");
         let err = client.reflect("summarize").await.expect_err("should fail");
         assert!(err.to_string().contains("400"));
+    }
+
+    #[test]
+    fn reads_profile_port_from_hindsight_env_file() {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("clock")
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!("hs-profile-{nonce}.env"));
+        std::fs::write(
+            &path,
+            "# comment\nHINDSIGHT_API_LLM_PROVIDER=antigravity\nHINDSIGHT_API_PORT=9332\n",
+        )
+        .expect("write profile");
+        assert_eq!(read_profile_port(&path), Some(9332));
+        std::fs::remove_file(&path).expect("cleanup");
     }
 }

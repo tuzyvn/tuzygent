@@ -96,10 +96,9 @@ impl AutonomousOodaLoop {
             subtask_id = "",
             execution_phase = super::OODA_PHASE_ORIENT,
         );
-        let hindsight_provider =
-            agent_memory::provider_for_engine_name(&self.engine.engine_kind().to_string());
+        let engine_kind_str = self.engine.engine_kind().to_string();
         let (memory, hindsight_client, long_term_ctx) =
-            match orient_context(&self.workspace_dir, &self.persona, task, hindsight_provider)
+            match orient_context(&self.workspace_dir, &self.persona, task, Some(&engine_kind_str))
                 .instrument(orient_span)
                 .await
             {

@@ -52,8 +52,8 @@ Khi dùng Tuzygent làm nhân tác tử cho hệ thống nhiều dự án và nh
 # 2. Kiểm tra 3 thao tác retain -> recall -> reflect
 ./examples/hindsight_smoke.sh
 
-# 3. Chạy Tuzygent có bật Hindsight
-TUZYGENT_HINDSIGHT=1 cargo run -p agent-cli -- run \
+# 3. Chạy Tuzygent (tự động nhận Hindsight sau khi đã setup)
+cargo run -p agent-cli -- run \
   --engine fast_echo \
   --workspace /path/to/project \
   --goal "Kiểm tra và sửa test đầu tiên bị lỗi"
@@ -67,8 +67,8 @@ Cấu hình MCP HTTP mẫu cho client/IDE nằm tại [examples/hindsight-mcp.js
 
 | Biến | Mặc định | Ý nghĩa |
 | :--- | :--- | :--- |
-| `TUZYGENT_HINDSIGHT` | Tắt | Đặt `1`/`true` để bật chế độ embed + HTTP loopback (`0`/`false` để tắt hẳn) |
-| `HINDSIGHT_API_URL` | `http://127.0.0.1:8888` | Trỏ tới HTTP server Hindsight (bật chế độ HTTP thuần nếu không đặt `TUZYGENT_HINDSIGHT`) |
+| `TUZYGENT_HINDSIGHT` | Tự bật khi có `~/.hindsight/profiles/<profile>.env` | Đặt `1`/`true` để ép bật, hoặc `0`/`false` để tắt hẳn |
+| `HINDSIGHT_API_URL` | `http://127.0.0.1:<HINDSIGHT_API_PORT>` (hoặc `:8888`) | Trỏ tới HTTP server Hindsight; mặc định tự đọc `HINDSIGHT_API_PORT` trong profile `.env` |
 | `HINDSIGHT_API_TOKEN` | — | Bearer token khi gọi Hindsight HTTP có xác thực |
 | `HINDSIGHT_PROJECT_ID` | Canonical path + SHA-256 | Khóa định danh dự án dùng để tạo bank `proj-<project_key>` |
 | `HINDSIGHT_PERSONA_ID` | `persona.id` / `assigned_agent` / `anonymous` | Khóa định danh persona khi gọi bên ngoài OODA |
