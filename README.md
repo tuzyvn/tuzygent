@@ -84,6 +84,7 @@ Quickstart luôn đặt token, bind `127.0.0.1`, và dùng bubblewrap hoặc doc
 | Tài liệu | Nội dung |
 | :--- | :--- |
 | [INTEGRATION.md](INTEGRATION.md) | Tích hợp vào dự án khác: CLI, REST, SDK, MCP |
+| [HINDSIGHT_INTEGRATION.md](HINDSIGHT_INTEGRATION.md) | Bộ nhớ dài hạn Hindsight 3 tầng (`Shared` / `Project` / `Persona`) qua `hindsight-embed` |
 | [HARNESS.md](HARNESS.md) | Vòng nghiên cứu và benchmark |
 | [STACKPILOT_INTEGRATION.md](STACKPILOT_INTEGRATION.md) | Ghép StackPilot |
 | [AUDIT_REPORT.md](AUDIT_REPORT.md) | Rà soát 02/11/2026, có đối chiếu lại trên `main` |
@@ -245,7 +246,7 @@ agent-ctl update --check
 agent-ctl update
 ```
 
-`agent-ctl update` chỉ build lại binary local từ `main`. Số phiên bản, [CHANGELOG.md](CHANGELOG.md) và GitHub Release được cắt theo [RELEASING.md](RELEASING.md). Harness không tự tăng version khi benchmark đạt. Muốn bump, commit và cài binary local thì gọi tường minh `./scripts/run_harness.sh --release`. Lệnh đó không tạo git tag.
+`agent-ctl update` chỉ build lại binary local từ `main`, sau đó chạy best-effort bước đồng bộ/nâng cấp `hindsight-embed` nếu có `uv` (bỏ qua bằng `TUZYGENT_SKIP_HINDSIGHT=1`). Số phiên bản, [CHANGELOG.md](CHANGELOG.md) và GitHub Release được cắt theo [RELEASING.md](RELEASING.md). Harness không tự tăng version khi benchmark đạt. Muốn bump, commit và cài binary local thì gọi tường minh `./scripts/run_harness.sh --release`. Lệnh đó không tạo git tag.
 
 ```bash
 ./target/release/agent-ctl engines --workspace .
@@ -361,7 +362,7 @@ output_parser = "raw"
 
 `[engines.<tên>]` còn nhận `model` và `env`. `run` và `POST /api/v1/tasks/run` dùng driver đã cấu hình cho planner và remediation. Tên engine không có trong cấu hình thì lệnh trả lỗi.
 
-`./scripts/bootstrap.sh` dò binary trong `PATH` và mise, rồi ghi `~/.tuzygent/engines.toml`. Script chọn `sandbox_driver = "host"` khi máy không có `bwrap`. File đó không tự bật `allow_host_sandbox`, nên `run` với driver host cần `--dangerously-allow-host` hoặc thêm `[security] allow_host_sandbox = true`.
+`./scripts/bootstrap.sh` dò binary trong `PATH` và mise, ghi `~/.tuzygent/engines.toml`, đồng thời tự cài/cấu hình `hindsight-embed` theo engine mặc định nếu có `uv` (xem [HINDSIGHT_INTEGRATION.md](HINDSIGHT_INTEGRATION.md), bỏ qua bằng `TUZYGENT_SKIP_HINDSIGHT=1`). Script chọn `sandbox_driver = "host"` khi máy không có `bwrap`. File đó không tự bật `allow_host_sandbox`, nên `run` với driver host cần `--dangerously-allow-host` hoặc thêm `[security] allow_host_sandbox = true`.
 
 ### Engine OpenAI-compatible
 

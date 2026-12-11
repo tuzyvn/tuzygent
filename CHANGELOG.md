@@ -15,6 +15,10 @@ tagged release.
 
 ### Added
 
+- Opt-in Hindsight (`hindsightai/hindsight`) memory integration (`HINDSIGHT_INTEGRATION.md`):
+  - `HindsightClient`, `HindsightConfig`, `MemoryScope`, `HindsightBanks`, and `TieredRecallResult` in `agent-memory` supporting HTTP REST and `hindsight-embed` CLI fallback, automatic `EngineKind` provider mapping (`antigravity`, `claude-code`, `openai-codex`, `ollama`), and 3-tier isolation (`Shared`, `Project`, `Persona`) using `HINDSIGHT_PROJECT_ID` or canonical workspace path SHA-256 keys.
+  - OODA loop hooks in `agent-runtime` (`orient_context` tiered recall wrapped with `InformationOnly` provenance; `record_episode_memory` writing to `Persona` and promoting only machine-verified passing outcomes to `Project`, never auto-writing `Shared`).
+  - Setup/smoke/MCP examples (`examples/hindsight_setup.sh`, `examples/hindsight_smoke.sh`, `examples/hindsight-mcp.json`) plus automatic best-effort `hindsight-embed` setup/upgrade in `scripts/bootstrap.sh` and `agent-ctl update` (opt-out with `TUZYGENT_SKIP_HINDSIGHT=1`).
 - Independent subtasks call their engine in parallel. The planner now returns `depends_on` for each subtask, and the runner starts every queued subtask whose dependencies are complete together, up to `[defaults] max_parallel_subtasks` (default `4`, `1` keeps the old order). Verification, remediation, checkpoints and events still run in plan order. A subtask without `depends_on` waits for every earlier subtask as before. `AutonomousOodaLoop::with_max_parallel_subtasks` sets the limit from the SDK.
 - `INTEGRATION.md` explains how to use Tuzygent from another project through the CLI, the REST/WebSocket daemon, the Rust SDK and MCP. The new `agent-core` example `run_goal` runs one OODA goal against another workspace with that workspace's engine and sandbox config.
 - `agent-ctl run` options for callers that drive it from another program:

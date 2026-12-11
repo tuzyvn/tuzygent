@@ -144,6 +144,10 @@ Tuzygent ghi dữ liệu runtime vào workspace:
 
 `memory/MEMORY.md` chứa bài học dài hạn của agent. Muốn chia sẻ cho cả nhóm thì commit file này, không thì thêm vào `.gitignore`.
 
+### 2.7. Bộ nhớ dài hạn Hindsight 3 tầng (tuỳ chọn)
+
+Khi chạy Tuzygent làm nhân tác tử cho hệ thống nhiều dự án và nhiều persona, có thể bật thêm Hindsight (`TUZYGENT_HINDSIGHT=1`) để cô lập bộ nhớ theo 3 tầng bank độc lập (`Shared`, `Project` từ `HINDSIGHT_PROJECT_ID` hoặc canonical workspace path + SHA-256, và `Persona`). Chi tiết biến môi trường, ánh xạ provider từ `EngineKind` và mẫu MCP xem tại [HINDSIGHT_INTEGRATION.md](HINDSIGHT_INTEGRATION.md) và [examples/hindsight-mcp.json](examples/hindsight-mcp.json).
+
 ---
 
 ## 3. CLI
@@ -434,4 +438,4 @@ Trong container, engine nên là `openai_compatible`, vì CLI của nhà cung c�
 | HTTP 403 từ trình duyệt | Origin không nằm trong danh sách cho phép | Thêm vào `TUZYGENT_ALLOWED_ORIGINS` |
 | `Planning failed after two attempts` | Engine không trả kế hoạch JSON hợp lệ | Thử `agent-ctl engines --test <engine>`, đổi model hoặc tăng `timeout_seconds` |
 
-Tham khảo thêm: [README.md](README.md) (toàn bộ cờ và cấu hình), [MODEL_ROUTING.md](MODEL_ROUTING.md) (chọn model theo bước OODA), [SECURITY.md](SECURITY.md) (mô hình đe doạ), [STACKPILOT_INTEGRATION.md](STACKPILOT_INTEGRATION.md) (ví dụ tích hợp với một hệ thống cụ thể).
+Tham khảo thêm: [README.md](README.md) (toàn bộ cờ và cấu hình), [HINDSIGHT_INTEGRATION.md](HINDSIGHT_INTEGRATION.md) (bộ nhớ Hindsight 3 tầng), [MODEL_ROUTING.md](MODEL_ROUTING.md) (chọn model theo bước OODA), [SECURITY.md](SECURITY.md) (mô hình đe doạ), [STACKPILOT_INTEGRATION.md](STACKPILOT_INTEGRATION.md) (ví dụ tích hợp với một hệ thống cụ thể).
