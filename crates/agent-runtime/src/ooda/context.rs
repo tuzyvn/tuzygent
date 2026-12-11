@@ -60,7 +60,13 @@ pub(crate) async fn orient_context(
     ),
     String,
 > {
-    let hindsight_client = super::hindsight::build_client(workspace_dir, hindsight_provider);
+    let persona_id = persona
+        .as_ref()
+        .map(|p| p.identity.id.0.clone())
+        .or_else(|| task.assigned_agent.as_ref().map(|a| a.0.clone()))
+        .unwrap_or_else(|| "anonymous".into());
+    let hindsight_client =
+        super::hindsight::build_client(workspace_dir, &persona_id, hindsight_provider);
     orient_context_with_hindsight(workspace_dir, persona, task, hindsight_client).await
 }
 

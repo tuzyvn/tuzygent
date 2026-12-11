@@ -14,7 +14,8 @@ pub mod skills;
 pub use context_builder::*;
 pub use durable::*;
 pub use hindsight::{
-    provider_for_engine_name, HindsightClient, HindsightConfig, HindsightRecallItem,
+    provider_for_engine_name, HindsightBanks, HindsightClient, HindsightConfig,
+    HindsightRecallItem, MemoryScope, TieredRecallResult,
 };
 pub use persona::*;
 pub use scoped_scratchpad::*;

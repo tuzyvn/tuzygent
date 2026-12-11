@@ -5,11 +5,63 @@ use anyhow::{anyhow, Context, Result};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 
 const DEFAULT_BASE_URL: &str = "http://127.0.0.1:8888";
 const DEFAULT_PROFILE: &str = "tuzygent";
+const DEFAULT_SHARED_BANK_ID: &str = "tuzygent-shared";
 const DEFAULT_TIMEOUT_MS: u64 = 5000;
 const MAX_RECALLED_CHARS: usize = 8000;
+
+/// Isolation tier for Hindsight memory banks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum MemoryScope {
+    /// Organization/global guidelines shared across projects and personas (read-only during OODA).
+    Shared,
+    /// Project-specific knowledge shared among personas working on the same project.
+    Project,
+    /// Persona-private experiences scoped strictly to one `(project, persona)` pair.
+    Persona,
+}
+
+/// Resolved Hindsight bank identifiers for each isolation tier.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HindsightBanks {
+    pub shared: Option<String>,
+    pub project: String,
+    pub persona: String,
+}
+
+impl HindsightBanks {
+    /// Derives isolated `Shared`, `Project`, and `Persona` bank IDs from workspace & persona.
+    pub fn for_workspace_and_persona(workspace: &Path, persona_id: &str) -> Self {
+        let project = match non_empty_env("HINDSIGHT_BANK_ID") {
+            Some(explicit) => sanitize_identifier(&explicit, "tuzygent-default"),
+            None => format!("proj-{}", resolve_project_key(workspace)),
+        };
+        let persona_slug = sanitize_identifier(persona_id, "anonymous");
+        let persona = format!("{project}--persona-{persona_slug}");
+        let shared = match non_empty_env("HINDSIGHT_SHARED_BANK_ID") {
+            Some(val) if matches!(val.to_ascii_lowercase().as_str(), "0" | "none" | "off") => None,
+            Some(val) => Some(sanitize_identifier(&val, DEFAULT_SHARED_BANK_ID)),
+            None => Some(DEFAULT_SHARED_BANK_ID.to_string()),
+        };
+        Self {
+            shared,
+            project,
+            persona,
+        }
+    }
+
+    /// Returns the bank identifier for `scope`, or `None` if that tier is disabled.
+    pub fn bank_for(&self, scope: MemoryScope) -> Option<&str> {
+        match scope {
+            MemoryScope::Shared => self.shared.as_deref(),
+            MemoryScope::Project => Some(&self.project),
+            MemoryScope::Persona => Some(&self.persona),
+        }
+    }
+}
 
 /// Configuration for connecting to a local or remote Hindsight memory instance.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -17,6 +69,7 @@ pub struct HindsightConfig {
     pub base_url: String,
     pub api_token: Option<String>,
     pub bank_id: String,
+    pub banks: HindsightBanks,
     pub profile: String,
     pub llm_provider: Option<String>,
     pub embed_bin: String,
@@ -25,12 +78,19 @@ pub struct HindsightConfig {
 }
 
 impl HindsightConfig {
-    /// Creates an HTTP-only configuration (never spawns `hindsight-embed` CLI).
+    /// Creates an HTTP-only configuration targeting a single bank (never spawns `hindsight-embed`).
     pub fn http_only(base_url: impl Into<String>, bank_id: impl Into<String>) -> Self {
+        let bank = bank_id.into();
+        let banks = HindsightBanks {
+            shared: None,
+            project: bank.clone(),
+            persona: format!("{bank}--persona-default"),
+        };
         Self {
             base_url: base_url.into().trim_end_matches('/').to_string(),
             api_token: None,
-            bank_id: bank_id.into(),
+            bank_id: bank,
+            banks,
             profile: DEFAULT_PROFILE.to_string(),
             llm_provider: None,
             embed_bin: "hindsight-embed".to_string(),
@@ -39,11 +99,28 @@ impl HindsightConfig {
         }
     }
 
-    /// Resolves configuration from environment variables and workspace context.
+    /// Replaces the resolved 3-tier banks and synchronizes `bank_id` with `banks.project`.
+    pub fn with_banks(mut self, banks: HindsightBanks) -> Self {
+        self.bank_id = banks.project.clone();
+        self.banks = banks;
+        self
+    }
+
+    /// Resolves configuration from environment variables, workspace path, and optional persona.
     ///
     /// Returns `None` unless `TUZYGENT_HINDSIGHT` is truthy or `HINDSIGHT_API_URL` is set
     /// (and `TUZYGENT_HINDSIGHT` is not explicitly disabled).
     pub fn from_env_for_workspace(workspace: &Path, engine_provider: Option<&str>) -> Option<Self> {
+        let persona = non_empty_env("HINDSIGHT_PERSONA_ID");
+        Self::from_env_for_context(workspace, persona.as_deref(), engine_provider)
+    }
+
+    /// Resolves configuration with explicit `persona_id` isolation in addition to project scope.
+    pub fn from_env_for_context(
+        workspace: &Path,
+        persona_id: Option<&str>,
+        engine_provider: Option<&str>,
+    ) -> Option<Self> {
         let toggle = std::env::var("TUZYGENT_HINDSIGHT")
             .ok()
             .map(|v| v.trim().to_ascii_lowercase());
@@ -70,8 +147,15 @@ impl HindsightConfig {
             .trim_end_matches('/')
             .to_string();
 
-        let bank_id =
-            non_empty_env("HINDSIGHT_BANK_ID").unwrap_or_else(|| sanitize_bank_id(workspace));
+        let resolved_persona = persona_id
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string)
+            .or_else(|| non_empty_env("HINDSIGHT_PERSONA_ID"))
+            .unwrap_or_else(|| "anonymous".to_string());
+
+        let banks = HindsightBanks::for_workspace_and_persona(workspace, &resolved_persona);
+        let bank_id = banks.project.clone();
 
         let llm_provider = non_empty_env("HINDSIGHT_API_LLM_PROVIDER")
             .or_else(|| engine_provider.map(ToString::to_string));
@@ -85,6 +169,7 @@ impl HindsightConfig {
             base_url,
             api_token: non_empty_env("HINDSIGHT_API_TOKEN"),
             bank_id,
+            banks,
             profile: non_empty_env("HINDSIGHT_EMBED_PROFILE")
                 .unwrap_or_else(|| DEFAULT_PROFILE.to_string()),
             llm_provider,
@@ -117,6 +202,21 @@ pub struct HindsightRecallItem {
     pub score: Option<f64>,
 }
 
+/// Recalled items partitioned by isolation tier.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct TieredRecallResult {
+    pub persona: Vec<HindsightRecallItem>,
+    pub project: Vec<HindsightRecallItem>,
+    pub shared: Vec<HindsightRecallItem>,
+    pub warnings: Vec<String>,
+}
+
+impl TieredRecallResult {
+    pub fn is_empty(&self) -> bool {
+        self.persona.is_empty() && self.project.is_empty() && self.shared.is_empty()
+    }
+}
+
 /// Async client supporting Hindsight HTTP REST API with optional `hindsight-embed` CLI fallback.
 #[derive(Debug, Clone)]
 pub struct HindsightClient {
@@ -138,17 +238,112 @@ impl HindsightClient {
         &self.config
     }
 
-    /// Stores raw text or an execution episode into the configured memory bank (`retain`).
+    /// Stores raw text or an execution episode into the default bank (`retain`).
     pub async fn retain(&self, content: &str) -> Result<()> {
+        self.retain_in_bank(&self.config.bank_id, content).await
+    }
+
+    /// Stores raw text into the bank associated with `scope`.
+    pub async fn retain_scoped(&self, scope: MemoryScope, content: &str) -> Result<()> {
+        let bank_id = self
+            .config
+            .banks
+            .bank_for(scope)
+            .ok_or_else(|| anyhow!("Hindsight bank for scope {scope:?} is disabled"))?;
+        self.retain_in_bank(bank_id, content).await
+    }
+
+    /// Retrieves relevant memories from the default bank (`recall`).
+    pub async fn recall(&self, query: &str) -> Result<Vec<HindsightRecallItem>> {
+        self.recall_in_bank(&self.config.bank_id, query).await
+    }
+
+    /// Retrieves relevant memories from the bank associated with `scope`.
+    pub async fn recall_scoped(
+        &self,
+        scope: MemoryScope,
+        query: &str,
+    ) -> Result<Vec<HindsightRecallItem>> {
+        let Some(bank_id) = self.config.banks.bank_for(scope) else {
+            return Ok(Vec::new());
+        };
+        self.recall_in_bank(bank_id, query).await
+    }
+
+    /// Queries Persona, Project, and Shared banks concurrently with per-tier error isolation.
+    pub async fn recall_tiered(&self, query: &str) -> TieredRecallResult {
+        if query.trim().is_empty() {
+            return TieredRecallResult::default();
+        }
+        let (persona_res, project_res, shared_res) = tokio::join!(
+            self.recall_scoped(MemoryScope::Persona, query),
+            self.recall_scoped(MemoryScope::Project, query),
+            self.recall_scoped(MemoryScope::Shared, query),
+        );
+
+        let mut out = TieredRecallResult::default();
+        collect_tier_result("persona", persona_res, &mut out.persona, &mut out.warnings);
+        collect_tier_result("project", project_res, &mut out.project, &mut out.warnings);
+        collect_tier_result("shared", shared_res, &mut out.shared, &mut out.warnings);
+        out
+    }
+
+    /// Synthesizes a higher-level answer over stored memories in the default bank (`reflect`).
+    pub async fn reflect(&self, query: &str) -> Result<String> {
+        self.reflect_in_bank(&self.config.bank_id, query).await
+    }
+
+    /// Synthesizes a higher-level answer over stored memories for `scope`.
+    pub async fn reflect_scoped(&self, scope: MemoryScope, query: &str) -> Result<String> {
+        let bank_id = self
+            .config
+            .banks
+            .bank_for(scope)
+            .ok_or_else(|| anyhow!("Hindsight bank for scope {scope:?} is disabled"))?;
+        self.reflect_in_bank(bank_id, query).await
+    }
+
+    /// Formats recalled items into a bounded reference block suitable for OODA prompt injection.
+    pub fn format_recall_context(items: &[HindsightRecallItem]) -> String {
+        let mut out = String::new();
+        append_formatted_items(&mut out, None, items, MAX_RECALLED_CHARS);
+        out
+    }
+
+    /// Formats a 3-tier recall result into bounded, clearly labeled sections.
+    pub fn format_tiered_recall_context(result: &TieredRecallResult) -> String {
+        let mut out = String::new();
+        append_formatted_items(
+            &mut out,
+            Some("Persona Memory (private)"),
+            &result.persona,
+            MAX_RECALLED_CHARS,
+        );
+        append_formatted_items(
+            &mut out,
+            Some("Project Memory (project-shared)"),
+            &result.project,
+            MAX_RECALLED_CHARS,
+        );
+        append_formatted_items(
+            &mut out,
+            Some("Shared Memory (global)"),
+            &result.shared,
+            MAX_RECALLED_CHARS,
+        );
+        out
+    }
+
+    async fn retain_in_bank(&self, bank_id: &str, content: &str) -> Result<()> {
         if content.trim().is_empty() {
             return Ok(());
         }
-        let path = format!("/v1/default/banks/{}/memories", self.config.bank_id);
+        let path = format!("/v1/default/banks/{bank_id}/memories");
         let body = json!({ "content": content });
         match self.post_json(&path, &body).await {
             Ok(_) => Ok(()),
             Err(http_err) if self.config.allow_embed_cli => {
-                self.run_embed_cli(&["memory", "retain", &self.config.bank_id, content])
+                self.run_embed_cli(&["memory", "retain", bank_id, content])
                     .await
                     .map(|_| ())
                     .with_context(|| {
@@ -161,18 +356,17 @@ impl HindsightClient {
         }
     }
 
-    /// Retrieves relevant memories from the configured bank using multi-strategy `recall`.
-    pub async fn recall(&self, query: &str) -> Result<Vec<HindsightRecallItem>> {
+    async fn recall_in_bank(&self, bank_id: &str, query: &str) -> Result<Vec<HindsightRecallItem>> {
         if query.trim().is_empty() {
             return Ok(Vec::new());
         }
-        let path = format!("/v1/default/banks/{}/memories/recall", self.config.bank_id);
+        let path = format!("/v1/default/banks/{bank_id}/memories/recall");
         let body = json!({ "query": query });
         let payload = match self.post_json(&path, &body).await {
             Ok(val) => val,
             Err(http_err) if self.config.allow_embed_cli => {
                 let raw = self
-                    .run_embed_cli(&["-o", "json", "memory", "recall", &self.config.bank_id, query])
+                    .run_embed_cli(&["-o", "json", "memory", "recall", bank_id, query])
                     .await
                     .with_context(|| {
                         format!(
@@ -187,25 +381,17 @@ impl HindsightClient {
         Ok(parse_recall_items(&payload))
     }
 
-    /// Synthesizes a higher-level answer over stored memories (`reflect`).
-    pub async fn reflect(&self, query: &str) -> Result<String> {
+    async fn reflect_in_bank(&self, bank_id: &str, query: &str) -> Result<String> {
         if query.trim().is_empty() {
             return Ok(String::new());
         }
-        let path = format!("/v1/default/banks/{}/reflect", self.config.bank_id);
+        let path = format!("/v1/default/banks/{bank_id}/reflect");
         let body = json!({ "query": query });
         let payload = match self.post_json(&path, &body).await {
             Ok(val) => val,
             Err(http_err) if self.config.allow_embed_cli => {
                 let raw = self
-                    .run_embed_cli(&[
-                        "-o",
-                        "json",
-                        "memory",
-                        "reflect",
-                        &self.config.bank_id,
-                        query,
-                    ])
+                    .run_embed_cli(&["-o", "json", "memory", "reflect", bank_id, query])
                     .await
                     .with_context(|| {
                         format!(
@@ -220,31 +406,6 @@ impl HindsightClient {
             Err(err) => return Err(err),
         };
         Ok(extract_reflect_text(&payload))
-    }
-
-    /// Formats recalled items into a bounded reference block suitable for OODA prompt injection.
-    pub fn format_recall_context(items: &[HindsightRecallItem]) -> String {
-        let mut out = String::new();
-        for (idx, item) in items.iter().enumerate() {
-            let kind = item.fact_type.as_deref().unwrap_or("memory");
-            let score_suffix = item
-                .score
-                .map(|s| format!(" | score {s:.3}"))
-                .unwrap_or_default();
-            let entry = format!(
-                "\n[Hindsight #{} | {}{}]\n{}\n",
-                idx + 1,
-                kind,
-                score_suffix,
-                item.text.trim()
-            );
-            let remaining = MAX_RECALLED_CHARS.saturating_sub(out.chars().count());
-            if remaining == 0 {
-                break;
-            }
-            out.extend(entry.chars().take(remaining));
-        }
-        out
     }
 
     async fn post_json(&self, path: &str, body: &Value) -> Result<Value> {
@@ -294,6 +455,56 @@ impl HindsightClient {
     }
 }
 
+fn collect_tier_result(
+    tier_name: &str,
+    res: Result<Vec<HindsightRecallItem>>,
+    target: &mut Vec<HindsightRecallItem>,
+    warnings: &mut Vec<String>,
+) {
+    match res {
+        Ok(items) => target.extend(items),
+        Err(err) => warnings.push(format!("{tier_name} recall failed: {err}")),
+    }
+}
+
+fn append_formatted_items(
+    out: &mut String,
+    heading: Option<&str>,
+    items: &[HindsightRecallItem],
+    budget_chars: usize,
+) {
+    if items.is_empty() {
+        return;
+    }
+    if let Some(title) = heading {
+        let header = format!("\n### {title}\n");
+        let remaining = budget_chars.saturating_sub(out.chars().count());
+        if remaining == 0 {
+            return;
+        }
+        out.extend(header.chars().take(remaining));
+    }
+    for (idx, item) in items.iter().enumerate() {
+        let kind = item.fact_type.as_deref().unwrap_or("memory");
+        let score_suffix = item
+            .score
+            .map(|s| format!(" | score {s:.3}"))
+            .unwrap_or_default();
+        let entry = format!(
+            "\n[Hindsight #{} | {}{}]\n{}\n",
+            idx + 1,
+            kind,
+            score_suffix,
+            item.text.trim()
+        );
+        let remaining = budget_chars.saturating_sub(out.chars().count());
+        if remaining == 0 {
+            break;
+        }
+        out.extend(entry.chars().take(remaining));
+    }
+}
+
 fn non_empty_env(key: &str) -> Option<String> {
     std::env::var(key)
         .ok()
@@ -301,11 +512,22 @@ fn non_empty_env(key: &str) -> Option<String> {
         .filter(|v| !v.is_empty())
 }
 
-fn sanitize_bank_id(workspace: &Path) -> String {
-    let raw = workspace
+fn resolve_project_key(workspace: &Path) -> String {
+    if let Some(explicit) = non_empty_env("HINDSIGHT_PROJECT_ID") {
+        return sanitize_identifier(&explicit, "tuzygent-default");
+    }
+    let canonical = std::fs::canonicalize(workspace).unwrap_or_else(|_| workspace.to_path_buf());
+    let slug = canonical
         .file_name()
         .and_then(|s| s.to_str())
-        .unwrap_or("tuzygent-default");
+        .map(|s| sanitize_identifier(s, "project"))
+        .unwrap_or_else(|| "project".to_string());
+    let digest = Sha256::digest(canonical.to_string_lossy().as_bytes());
+    let hash8: String = digest.iter().take(4).map(|b| format!("{b:02x}")).collect();
+    format!("{slug}-{hash8}")
+}
+
+fn sanitize_identifier(raw: &str, fallback: &str) -> String {
     let cleaned: String = raw
         .chars()
         .map(|c| {
@@ -318,7 +540,7 @@ fn sanitize_bank_id(workspace: &Path) -> String {
         .collect();
     let trimmed = cleaned.trim_matches('-');
     if trimmed.is_empty() {
-        "tuzygent-default".to_string()
+        fallback.to_string()
     } else {
         trimmed.to_string()
     }
@@ -377,6 +599,7 @@ fn extract_reflect_text(value: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpListener;
 
@@ -429,6 +652,33 @@ mod tests {
         assert_eq!(provider_for_engine_name("mock"), None);
     }
 
+    #[test]
+    fn banks_isolate_same_folder_names_and_personas() {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("clock")
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("hs-scope-{nonce}"));
+        let proj_a = root.join("client-a/app");
+        let proj_b = root.join("client-b/app");
+        std::fs::create_dir_all(&proj_a).expect("mkdir a");
+        std::fs::create_dir_all(&proj_b).expect("mkdir b");
+
+        let dev_a = HindsightBanks::for_workspace_and_persona(&proj_a, "developer");
+        let rev_a = HindsightBanks::for_workspace_and_persona(&proj_a, "reviewer");
+        let dev_b = HindsightBanks::for_workspace_and_persona(&proj_b, "developer");
+
+        assert_eq!(dev_a.project, rev_a.project);
+        assert_ne!(dev_a.project, dev_b.project);
+        assert_ne!(dev_a.persona, rev_a.persona);
+        assert_ne!(dev_a.persona, dev_b.persona);
+        assert_eq!(dev_a.shared, dev_b.shared);
+        assert!(dev_a.project.starts_with("proj-app-"));
+        assert!(dev_a.persona.ends_with("--persona-developer"));
+
+        std::fs::remove_dir_all(&root).expect("cleanup");
+    }
+
     #[tokio::test]
     async fn retain_recall_reflect_over_http_work_end_to_end() {
         let (url, handle) = spawn_mock_server(vec![
@@ -479,6 +729,57 @@ mod tests {
             captured[2].0,
             "POST /v1/default/banks/tuzygent-test/reflect HTTP/1.1"
         );
+    }
+
+    #[tokio::test]
+    async fn tiered_recall_queries_each_scope_and_isolates_failures() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        let server = tokio::spawn(async move {
+            for _ in 0..3 {
+                let (mut sock, _) = listener.accept().await.expect("accept");
+                let mut buf = vec![0u8; 8192];
+                let n = sock.read(&mut buf).await.expect("read");
+                let req = String::from_utf8_lossy(&buf[..n]);
+                let first_line = req.lines().next().unwrap_or_default();
+                let (status, body) = if first_line.contains("/tuzygent-shared/") {
+                    ("200 OK", r#"{"results":[{"text":"Global rule"}]}"#)
+                } else if first_line.contains("--persona-dev/") {
+                    ("200 OK", r#"{"results":[{"text":"Persona lesson"}]}"#)
+                } else {
+                    ("500 Internal Server Error", r#"{"error":"boom"}"#)
+                };
+                let reply = format!(
+                    "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                sock.write_all(reply.as_bytes()).await.expect("write");
+            }
+        });
+
+        let banks = HindsightBanks {
+            shared: Some("tuzygent-shared".into()),
+            project: "proj-demo-12345678".into(),
+            persona: "proj-demo-12345678--persona-dev".into(),
+        };
+        let cfg = HindsightConfig::http_only(format!("http://{addr}"), "proj-demo-12345678")
+            .with_banks(banks);
+        let client = HindsightClient::new(cfg).expect("client");
+
+        let tiered = client.recall_tiered("rules").await;
+        server.await.expect("join");
+
+        assert_eq!(tiered.persona.len(), 1);
+        assert_eq!(tiered.persona[0].text, "Persona lesson");
+        assert_eq!(tiered.shared.len(), 1);
+        assert_eq!(tiered.shared[0].text, "Global rule");
+        assert!(tiered.project.is_empty());
+        assert_eq!(tiered.warnings.len(), 1);
+
+        let rendered = HindsightClient::format_tiered_recall_context(&tiered);
+        assert!(rendered.contains("Persona Memory (private)"));
+        assert!(rendered.contains("Shared Memory (global)"));
+        assert!(!rendered.contains("Project Memory"));
     }
 
     #[tokio::test]
