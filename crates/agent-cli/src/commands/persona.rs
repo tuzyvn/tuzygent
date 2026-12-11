@@ -7,9 +7,16 @@ use std::path::Path;
 
 pub async fn inspect(path: String) -> anyhow::Result<()> {
     println!("🔍 Inspecting Agent Persona at: {}", path);
-    match PersonaLoader::load_from_dir(&path).await {
-        Ok(profile) => {
+    match PersonaLoader::load_with_defaults_from_dir(&path).await {
+        Ok((profile, defaults)) => {
             println!("\n{}", profile.build_system_prompt());
+            if defaults.engine.is_some() || defaults.model.is_some() {
+                println!(
+                    "⚙️  Default Engine: {} | Default Model: {}",
+                    defaults.engine.as_deref().unwrap_or("(inherited)"),
+                    defaults.model.as_deref().unwrap_or("(default)"),
+                );
+            }
             println!("====================================================");
             println!("✅ Profile loaded successfully!");
         }

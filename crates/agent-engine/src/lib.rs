@@ -7,6 +7,7 @@ pub mod api;
 pub mod backoff;
 pub mod cli;
 pub mod config;
+pub mod models;
 pub mod policy;
 pub mod process;
 pub mod router;
@@ -30,6 +31,10 @@ pub use cli::{
     GenericCliEngine, MockEngine, ResilientCliEngine, ResilientCliManager, ResilientCliWrapper,
 };
 pub use config::*;
+pub use models::{
+    discover_models, parse_agy_models_output, parse_codex_models_cache, parse_ollama_list_output,
+    EngineModelsReport, ModelInfo,
+};
 pub use router::*;
 pub use tmux::*;
 pub use traits::*;

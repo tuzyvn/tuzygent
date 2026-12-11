@@ -5,14 +5,37 @@ use std::sync::Arc;
 pub struct ModelRouter {
     config: EnginesConfig,
     pinned: Option<String>,
+    model_override: Option<String>,
 }
 
 impl ModelRouter {
-    pub fn new(config: EnginesConfig, pinned: Option<String>) -> Self { Self { config, pinned } }
+    pub fn new(config: EnginesConfig, pinned: Option<String>) -> Self {
+        Self {
+            config,
+            pinned,
+            model_override: None,
+        }
+    }
 
-    pub fn select(&self, work_type: &str, needs_tools: bool) -> Result<Arc<dyn ComputeEngine>, EngineError> {
-        let aliases = if let Some(pinned) = &self.pinned { vec![pinned.clone()] } else {
-            self.config.model_routing.routes.get(work_type).cloned().unwrap_or_default()
+    pub fn with_model_override(mut self, model: Option<String>) -> Self {
+        self.model_override = model.filter(|m| !m.trim().is_empty());
+        self
+    }
+
+    pub fn select(
+        &self,
+        work_type: &str,
+        needs_tools: bool,
+    ) -> Result<Arc<dyn ComputeEngine>, EngineError> {
+        let aliases = if let Some(pinned) = &self.pinned {
+            vec![pinned.clone()]
+        } else {
+            self.config
+                .model_routing
+                .routes
+                .get(work_type)
+                .cloned()
+                .unwrap_or_default()
         };
         let mut reasons = Vec::new();
         for alias in &aliases {
@@ -29,15 +52,35 @@ impl ModelRouter {
                 reasons.push(format!("{alias}: no declared tool capability"));
                 continue;
             }
-            match agent_engine::configured_engine(&self.config, alias, None) {
+            let effective_model = self.model_override.as_deref();
+            match agent_engine::configured_engine(&self.config, alias, effective_model) {
                 Ok(engine) => {
-                    tracing::info!(work_type, alias, model = spec.model.as_deref().unwrap_or("unknown"), reason = if self.pinned.is_some() { "explicit --engine" } else { "first eligible configured candidate" }, "Selected model");
+                    tracing::info!(
+                        work_type,
+                        alias,
+                        model = effective_model
+                            .or(spec.model.as_deref())
+                            .unwrap_or("unknown"),
+                        reason = if self.pinned.is_some() {
+                            "explicit --engine"
+                        } else {
+                            "first eligible configured candidate"
+                        },
+                        "Selected model"
+                    );
                     return Ok(engine);
                 }
                 Err(error) => reasons.push(format!("{alias}: {error}")),
             }
         }
-        Err(EngineError::PolicyRejected(format!("No eligible model for {work_type}: {}", if reasons.is_empty() { "no candidates configured".into() } else { reasons.join("; ") })))
+        Err(EngineError::PolicyRejected(format!(
+            "No eligible model for {work_type}: {}",
+            if reasons.is_empty() {
+                "no candidates configured".into()
+            } else {
+                reasons.join("; ")
+            }
+        )))
     }
 }
 
@@ -47,7 +90,9 @@ mod tests {
 
     fn config() -> EnginesConfig {
         let mut config = EnginesConfig::default();
-        config.merge_toml(r#"
+        config
+            .merge_toml(
+                r#"
             [model_routing.routes]
             planner = ["bad", "text"]
             implementation = ["local", "generic", "text"]
@@ -63,7 +108,9 @@ mod tests {
             [engines.generic]
             kind = "generic"
             binary_path = "echo"
-        "#).unwrap();
+        "#,
+            )
+            .unwrap();
         config
     }
 
@@ -72,13 +119,18 @@ mod tests {
         let config = config();
         let router = ModelRouter::new(config.clone(), None);
         assert!(router.select("planner", false).is_ok());
-        let err = match router.select("implementation", true) { Ok(_) => panic!("text engines accepted"), Err(e) => e.to_string() };
+        let err = match router.select("implementation", true) {
+            Ok(_) => panic!("text engines accepted"),
+            Err(e) => e.to_string(),
+        };
         assert!(err.contains("local") && err.contains("generic") && err.contains("text"));
         let pinned = ModelRouter::new(config.clone(), Some("text".into()));
         assert!(pinned.select("unconfigured", false).is_ok());
         assert!(pinned.select("implementation", true).is_err());
         let mut declared = config;
         declared.model_routing.tool_engines.push("generic".into());
-        assert!(ModelRouter::new(declared, None).select("implementation", true).is_ok());
+        assert!(ModelRouter::new(declared, None)
+            .select("implementation", true)
+            .is_ok());
     }
 }

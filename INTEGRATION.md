@@ -164,11 +164,20 @@ agent-ctl run \
 | Cờ | Mặc định | Ý nghĩa |
 | :--- | :--- | :--- |
 | `--workspace` | `.` | Thư mục gốc dự án đích |
-| `--engine` | `defaults.engine` | Tên một `[engines.<tên>]` |
+| `--engine` | `defaults.engine` (hoặc `engine` của persona) | Tên một `[engines.<tên>]` |
+| `--model` | `model` của persona hoặc cấu hình engine | Ghi đè model chạy cho phiên này (vd `gpt-6.2-sol`) |
 | `--sandbox` | `defaults.sandbox_driver` | Ghi đè driver |
-| `--persona-path` | — | Thư mục persona |
+| `--persona-path` | — | Thư mục persona (có thể khai báo `engine`/`model` mặc định trong `profile.yaml`, `profile.json`, hoặc `- **Engine**:` / `- **Model**:` ở `IDENTITY.md`) |
 | `--timeout` | `defaults.timeout_seconds` | Giây |
 | `--dangerously-allow-host` | tắt | Cho phép driver `host` |
+
+Xem danh sách model hỗ trợ/khả dụng của các engine:
+
+```bash
+agent-ctl models --workspace /path/to/project
+agent-ctl models --workspace /path/to/project --engine codex --json
+agent-ctl engines --workspace /path/to/project --models
+```
 
 Nhiều agent phối hợp:
 

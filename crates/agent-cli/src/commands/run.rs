@@ -4,7 +4,7 @@ use agent_domain::{
     VerificationSpec,
 };
 use agent_engine::config::EnginesConfig;
-use agent_memory::{DurableMemoryStore, PersonaLoader, ScratchpadManager};
+use agent_memory::{DurableMemoryStore, PersonaEngineDefaults, PersonaLoader, ScratchpadManager};
 use agent_runtime::ooda::execution::runner::step::is_auth_or_quota_message;
 use agent_runtime::{AutonomousOodaLoop, InterAgentBus, SandboxConfig, SandboxDriverKind};
 use std::io::Write;
@@ -146,6 +146,7 @@ impl std::error::Error for RunFailure {}
 #[derive(Debug, Clone, Default)]
 pub struct RunOutcome {
     pub engine: String,
+    pub model: Option<String>,
     pub checks_passed: usize,
     /// Checks a machine could not run ("manual review required").
     pub checks_needing_review: usize,
@@ -188,6 +189,7 @@ pub async fn run_with_retries(args: RunArgs) -> i32 {
                 "attempts": attempt,
                 "duration_ms": duration_ms,
                 "engine": outcome.engine,
+                "model": outcome.model,
                 "checks_passed": outcome.checks_passed,
                 "checks_needing_review": outcome.checks_needing_review,
                 "error": null,
@@ -271,46 +273,14 @@ pub async fn execute(args: RunArgs) -> Result<RunOutcome, RunFailure> {
 
     println!("🚀 Dispatching goal to Agent [{}]: {}", agent_id, goal);
 
-    let engine_name = if engine.is_empty() {
-        &config.defaults.engine
-    } else {
-        &engine
-    };
-
-    let model_router = if config.model_routing.enabled {
-        Some(agent_runtime::ooda::routing::ModelRouter::new(
-            config.clone(),
-            if engine.is_empty() {
-                None
-            } else {
-                Some(engine.clone())
-            },
-        ))
-    } else {
-        None
-    };
-    let compute_engine = if let Some(router) = &model_router {
-        router
-            .select("planner", false)
-            .map_err(|e| RunFailure::usage(e.to_string()))?
-    } else {
-        agent_engine::configured_engine(&config, engine_name, None)
-            .map_err(|e| RunFailure::usage(e.to_string()))?
-    };
-    let engine_label = compute_engine.engine_kind().to_string();
-    println!("⚡ Using engine: {engine_label}");
-
-    let guardrail = GuardrailPolicy::default_enterprise();
-    let scratchpad = ScratchpadManager::new(&workspace);
-    let durable = DurableMemoryStore::new(&workspace);
-
-    let profile = match persona_path {
-        Some(path) => Some(
-            PersonaLoader::load_from_dir(path)
+    let (profile, persona_defaults) = match persona_path {
+        Some(path) => {
+            let (profile, defaults) = PersonaLoader::load_with_defaults_from_dir(path)
                 .await
-                .map_err(|e| RunFailure::usage(e.to_string()))?,
-        ),
-        None => None,
+                .map_err(|e| RunFailure::usage(e.to_string()))?;
+            (Some(profile), defaults)
+        }
+        None => (None, PersonaEngineDefaults::default()),
     };
     if let Some(profile) = &profile {
         if profile.identity.id.0 != agent_id {
@@ -320,6 +290,53 @@ pub async fn execute(args: RunArgs) -> Result<RunOutcome, RunFailure> {
             );
         }
     }
+
+    let (engine_name, effective_model, explicit_or_persona_engine) = resolve_engine_and_model(
+        &engine,
+        options.model.as_deref(),
+        &persona_defaults,
+        &config,
+    );
+
+    let model_router = if config.model_routing.enabled {
+        Some(
+            agent_runtime::ooda::routing::ModelRouter::new(
+                config.clone(),
+                if explicit_or_persona_engine {
+                    Some(engine_name.clone())
+                } else {
+                    None
+                },
+            )
+            .with_model_override(effective_model.clone()),
+        )
+    } else {
+        None
+    };
+    let compute_engine = if let Some(router) = &model_router {
+        router
+            .select("planner", false)
+            .map_err(|e| RunFailure::usage(e.to_string()))?
+    } else {
+        agent_engine::configured_engine(&config, &engine_name, effective_model.as_deref())
+            .map_err(|e| RunFailure::usage(e.to_string()))?
+    };
+    let engine_label = compute_engine.engine_kind().to_string();
+    let reported_model = effective_model.clone().or_else(|| {
+        config
+            .engines
+            .get(&engine_name)
+            .and_then(|e| e.model.clone())
+    });
+    if let Some(ref model) = reported_model {
+        println!("⚡ Using engine: {engine_label} (model: {model})");
+    } else {
+        println!("⚡ Using engine: {engine_label}");
+    }
+
+    let guardrail = GuardrailPolicy::default_enterprise();
+    let scratchpad = ScratchpadManager::new(&workspace);
+    let durable = DurableMemoryStore::new(&workspace);
 
     let mut sandbox_cfg = SandboxConfig::from_engines_config(&config)
         .map_err(|e| RunFailure::usage(e.to_string()))?;
@@ -437,6 +454,7 @@ pub async fn execute(args: RunArgs) -> Result<RunOutcome, RunFailure> {
             .engine_used
             .clone()
             .unwrap_or_else(|| engine_label.clone()),
+        model: reported_model,
         ..RunOutcome::default()
     };
     if !task_result.verifications.is_empty() {
@@ -478,6 +496,28 @@ pub async fn execute(args: RunArgs) -> Result<RunOutcome, RunFailure> {
             redact(&format!("Mission did not complete: {other:?}")),
         )),
     }
+}
+
+fn resolve_engine_and_model(
+    cli_engine: &str,
+    cli_model: Option<&str>,
+    persona_defaults: &PersonaEngineDefaults,
+    config: &EnginesConfig,
+) -> (String, Option<String>, bool) {
+    let trimmed_engine = cli_engine.trim();
+    let (engine_name, pinned) = if !trimmed_engine.is_empty() {
+        (trimmed_engine.to_string(), true)
+    } else if let Some(ref p_eng) = persona_defaults.engine {
+        (p_eng.clone(), true)
+    } else {
+        (config.defaults.engine.clone(), false)
+    };
+    let model = cli_model
+        .map(str::trim)
+        .filter(|m| !m.is_empty())
+        .map(ToString::to_string)
+        .or_else(|| persona_defaults.model.clone());
+    (engine_name, model, pinned)
 }
 
 #[cfg(test)]
@@ -566,5 +606,34 @@ mod tests {
             step.expected_verification,
             "file: conversation/tra-loi.md\ncontains: conversation/yeu-cau.md | YC-1"
         );
+    }
+
+    #[test]
+    fn resolves_engine_and_model_priority_cli_over_persona_over_config() {
+        let mut cfg = EnginesConfig::default();
+        cfg.defaults.engine = "antigravity".into();
+        let persona = PersonaEngineDefaults {
+            engine: Some("codex".into()),
+            model: Some("gpt-6.2-sol".into()),
+        };
+
+        // 1. Persona provides engine + model when CLI flags omitted
+        let (eng, mdl, pinned) = resolve_engine_and_model("", None, &persona, &cfg);
+        assert_eq!(eng, "codex");
+        assert_eq!(mdl.as_deref(), Some("gpt-6.2-sol"));
+        assert!(pinned);
+
+        // 2. CLI --engine and --model override persona defaults
+        let (eng, mdl, pinned) = resolve_engine_and_model("claude", Some("opus"), &persona, &cfg);
+        assert_eq!(eng, "claude");
+        assert_eq!(mdl.as_deref(), Some("opus"));
+        assert!(pinned);
+
+        // 3. No persona defaults falls back to config default engine
+        let (eng, mdl, pinned) =
+            resolve_engine_and_model("", None, &PersonaEngineDefaults::default(), &cfg);
+        assert_eq!(eng, "antigravity");
+        assert_eq!(mdl, None);
+        assert!(!pinned);
     }
 }

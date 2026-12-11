@@ -5,6 +5,7 @@ pub mod engines;
 pub mod inspect;
 pub mod mcp;
 pub mod memory;
+pub mod models;
 pub mod persona;
 pub mod replay;
 pub mod resilience;
@@ -62,7 +63,15 @@ pub async fn run_command(cli: Cli) -> anyhow::Result<()> {
             workspace,
             engines_config,
             test,
-        } => engines::handle(workspace, test, engines_config).await?,
+            model,
+            models,
+        } => engines::handle(workspace, test, model, models, engines_config).await?,
+        Commands::Models {
+            workspace,
+            engines_config,
+            engine,
+            json,
+        } => models::handle(workspace, engines_config, engine, json).await?,
         Commands::RunWorkflow {
             workflow_id,
             catalog_path,

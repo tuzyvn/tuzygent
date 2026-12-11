@@ -334,6 +334,9 @@ pub struct RunOptions {
     /// exit code, duration and error.
     #[arg(long)]
     pub summary_json: bool,
+    /// Override the configured model for this run (e.g. `gpt-6.2-sol`, `sonnet`, `gemini-4-neon-high`).
+    #[arg(long, value_name = "MODEL")]
+    pub model: Option<String>,
 }
 
 impl Default for RunOptions {
@@ -345,6 +348,7 @@ impl Default for RunOptions {
             engines_config: None,
             max_retries: 3,
             summary_json: false,
+            model: None,
         }
     }
 }
@@ -410,6 +414,26 @@ pub enum Commands {
         engines_config: Option<PathBuf>,
         #[arg(long)]
         test: Option<String>,
+        /// Override model when running `--test`
+        #[arg(long, value_name = "MODEL")]
+        model: Option<String>,
+        /// Also load and display supported/available models for each engine
+        #[arg(long)]
+        models: bool,
+    },
+    /// Load and list supported/configured models across engines
+    Models {
+        #[arg(short, long, default_value = ".")]
+        workspace: String,
+        /// Use the same engine config file as `run --engines-config`
+        #[arg(long)]
+        engines_config: Option<PathBuf>,
+        /// Filter by engine alias or kind (e.g. codex, claude, antigravity)
+        #[arg(short, long)]
+        engine: Option<String>,
+        /// Output JSON for automation
+        #[arg(long)]
+        json: bool,
     },
     /// Start an MCP (Model Context Protocol) JSON-RPC 2.0 server over stdio
     Mcp {

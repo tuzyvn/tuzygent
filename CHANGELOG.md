@@ -15,6 +15,9 @@ tagged release.
 
 ### Added
 
+- CLI model selection, persona engine/model defaults, and live model discovery:
+  - `agent-ctl run --model MODEL` overrides the model for the run (propagated into `ModelRouter` and `configured_engine`, and reported in `TUZYGENT_RUN_SUMMARY`), with priority `--engine`/`--model` > persona defaults (`engine`/`model` or `default_engine`/`default_model` in `profile.yaml`, `profile.json`, or `- **Engine**:`/`- **Model**:` in `IDENTITY.md`) > workspace `engines.toml`.
+  - `agent_engine::discover_models` and `agent-ctl models [--engine ...] [--json]` (plus `agent-ctl engines --models` and `agent-ctl engines --test <engine> --model <model>`) load configured and supported models from `agy models`, `~/.codex/config.toml` + `models_cache.json`, Claude CLI aliases/settings, `ollama list`, and OpenAI-compatible `GET /models`.
 - Opt-in Hindsight (`hindsightai/hindsight`) memory integration (`HINDSIGHT_INTEGRATION.md`):
   - `HindsightClient`, `HindsightConfig`, `MemoryScope`, `HindsightBanks`, and `TieredRecallResult` in `agent-memory` supporting HTTP REST and `hindsight-embed` CLI fallback, automatic `EngineKind` provider mapping (`antigravity`, `claude-code`, `openai-codex`, `ollama`), and 3-tier isolation (`Shared`, `Project`, `Persona`) using `HINDSIGHT_PROJECT_ID` or canonical workspace path SHA-256 keys.
   - OODA loop hooks in `agent-runtime` (`orient_context` tiered recall wrapped with `InformationOnly` provenance; `record_episode_memory` writing to `Persona` and promoting only machine-verified passing outcomes to `Project`, never auto-writing `Shared`).

@@ -250,12 +250,15 @@ agent-ctl update
 
 ```bash
 ./target/release/agent-ctl engines --workspace .
+./target/release/agent-ctl engines --workspace . --models
+./target/release/agent-ctl models --workspace . --engine codex
 ./target/release/agent-ctl engines --test fast_echo
 
 ./target/release/agent-ctl run \
   --agent-id sre-01 \
   --goal "Tối ưu hóa Docker và kiểm tra bảo mật" \
   --engine antigravity \
+  --model gemini-4-neon-high \
   --sandbox bubblewrap \
   --workspace .
 

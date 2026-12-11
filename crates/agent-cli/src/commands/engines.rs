@@ -7,6 +7,8 @@ use std::time::Instant;
 pub async fn handle(
     workspace: String,
     test: Option<String>,
+    model: Option<String>,
+    show_models: bool,
     engines_config: Option<PathBuf>,
 ) -> anyhow::Result<()> {
     let config = match engines_config {
@@ -68,6 +70,10 @@ pub async fn handle(
     }
     println!("  Env Whitelist: {:?}", config.security.allowed_env_vars);
 
+    if show_models {
+        crate::commands::models::print_models(&config, None, false).await?;
+    }
+
     if let Some(target_engine) = test {
         println!("\n🧪 Testing execution on engine [{}]...", target_engine);
         let test_input = EngineInput {
@@ -84,12 +90,22 @@ pub async fn handle(
             max_output_bytes: None,
         };
 
-        let router = EngineRouter::from_config(&config);
         let start = Instant::now();
-        match router
-            .dispatch_by_name(Some(&target_engine), &test_input)
-            .await
-        {
+        let outcome = if let Some(ref model_override) = model {
+            let engine = agent_engine::configured_engine(
+                &config,
+                &target_engine,
+                Some(model_override.as_str()),
+            )
+            .map_err(|e| anyhow::anyhow!(e.to_string()))?;
+            engine.execute(&test_input).await
+        } else {
+            let router = EngineRouter::from_config(&config);
+            router
+                .dispatch_by_name(Some(&target_engine), &test_input)
+                .await
+        };
+        match outcome {
             Ok(out) => {
                 if out.exit_code != 0 {
                     return Err(anyhow::anyhow!(

@@ -2,8 +2,33 @@ use agent_domain::{
     AgentId, AgentIdentity, AgentMission, AgentPersonaProfile, AgentRole, AgentSoul, AutonomyLevel,
 };
 use anyhow::{Context, Result};
+use serde::{Deserialize, Serialize};
 use std::path::Path;
 use tokio::fs;
+
+/// Optional engine and model defaults attached to a persona directory (`profile.yaml`,
+/// `profile.json`, or `IDENTITY.md`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PersonaEngineDefaults {
+    #[serde(default, alias = "default_engine")]
+    pub engine: Option<String>,
+    #[serde(default, alias = "default_model")]
+    pub model: Option<String>,
+}
+
+impl PersonaEngineDefaults {
+    fn normalized(mut self) -> Self {
+        self.engine = self
+            .engine
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        self.model = self
+            .model
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        self
+    }
+}
 
 pub struct PersonaLoader;
 
@@ -14,6 +39,15 @@ impl PersonaLoader {
     /// HOẶC:
     /// - `IDENTITY.md`, `SOUL.md`, `MISSION.md`, `ROLE.md`
     pub async fn load_from_dir<P: AsRef<Path>>(dir_path: P) -> Result<AgentPersonaProfile> {
+        let (profile, _) = Self::load_with_defaults_from_dir(dir_path).await?;
+        Ok(profile)
+    }
+
+    /// Loads both `AgentPersonaProfile` and optional `PersonaEngineDefaults` (`engine`, `model`)
+    /// from `profile.yaml`, `profile.json`, or `IDENTITY.md`.
+    pub async fn load_with_defaults_from_dir<P: AsRef<Path>>(
+        dir_path: P,
+    ) -> Result<(AgentPersonaProfile, PersonaEngineDefaults)> {
         let dir = dir_path.as_ref();
         let yaml_path = dir.join("profile.yaml");
         let json_path = dir.join("profile.json");
@@ -24,7 +58,9 @@ impl PersonaLoader {
                 .with_context(|| format!("Failed to read {}", yaml_path.display()))?;
             let profile: AgentPersonaProfile = serde_yaml_ng::from_str(&content)
                 .with_context(|| format!("Failed to parse YAML in {}", yaml_path.display()))?;
-            return Ok(profile);
+            let defaults: PersonaEngineDefaults =
+                serde_yaml_ng::from_str(&content).unwrap_or_default();
+            return Ok((profile, defaults.normalized()));
         }
 
         if json_path.exists() {
@@ -33,14 +69,22 @@ impl PersonaLoader {
                 .with_context(|| format!("Failed to read {}", json_path.display()))?;
             let profile: AgentPersonaProfile = serde_json::from_str(&content)
                 .with_context(|| format!("Failed to parse JSON in {}", json_path.display()))?;
-            return Ok(profile);
+            let defaults: PersonaEngineDefaults =
+                serde_json::from_str(&content).unwrap_or_default();
+            return Ok((profile, defaults.normalized()));
         }
 
-        // Tự động phân tích từ các file Markdown (IDENTITY.md, SOUL.md, MISSION.md...)
-        Self::load_from_markdown_files(dir).await
+        Self::load_from_markdown_with_defaults(dir).await
     }
 
     pub async fn load_from_markdown_files(dir: &Path) -> Result<AgentPersonaProfile> {
+        let (profile, _) = Self::load_from_markdown_with_defaults(dir).await?;
+        Ok(profile)
+    }
+
+    async fn load_from_markdown_with_defaults(
+        dir: &Path,
+    ) -> Result<(AgentPersonaProfile, PersonaEngineDefaults)> {
         let id_file = dir.join("IDENTITY.md");
         let soul_file = dir.join("SOUL.md");
         let mission_file = dir.join("MISSION.md");
@@ -74,6 +118,8 @@ impl PersonaLoader {
         let mut parsed_title = None;
         let mut parsed_domain = None;
         let mut parsed_autonomy = AutonomyLevel::Full;
+        let mut parsed_engine = None;
+        let mut parsed_model = None;
         let mut desc_lines = Vec::new();
         let mut in_metadata_list = false;
 
@@ -121,6 +167,26 @@ impl PersonaLoader {
                     "ShadowMode" => AutonomyLevel::ShadowMode,
                     _ => AutonomyLevel::Full,
                 };
+                continue;
+            }
+            if trimmed.starts_with("- **Engine**:") {
+                in_metadata_list = true;
+                parsed_engine = Some(
+                    trimmed
+                        .trim_start_matches("- **Engine**:")
+                        .trim()
+                        .to_string(),
+                );
+                continue;
+            }
+            if trimmed.starts_with("- **Model**:") {
+                in_metadata_list = true;
+                parsed_model = Some(
+                    trimmed
+                        .trim_start_matches("- **Model**:")
+                        .trim()
+                        .to_string(),
+                );
                 continue;
             }
             if in_metadata_list && (trimmed.is_empty() || trimmed.starts_with('-')) {
@@ -279,12 +345,21 @@ impl PersonaLoader {
             constraints,
         };
 
-        Ok(AgentPersonaProfile {
-            identity,
-            role,
-            soul,
-            mission,
-        })
+        let defaults = PersonaEngineDefaults {
+            engine: parsed_engine,
+            model: parsed_model,
+        }
+        .normalized();
+
+        Ok((
+            AgentPersonaProfile {
+                identity,
+                role,
+                soul,
+                mission,
+            },
+            defaults,
+        ))
     }
 
     /// Xuất profile ra thư mục dưới dạng Markdown và JSON chuẩn
@@ -332,5 +407,58 @@ impl PersonaLoader {
         fs::write(dir.join("MISSION.md"), mission_md).await?;
 
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[tokio::test]
+    async fn loads_engine_and_model_defaults_from_identity_md_and_json() {
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("clock")
+            .as_nanos();
+        let md_dir = std::env::temp_dir().join(format!("persona-md-defaults-{nonce}"));
+        std::fs::create_dir_all(&md_dir).expect("mkdir md");
+        std::fs::write(
+            md_dir.join("IDENTITY.md"),
+            "# Codex Sol\n\n- **Agent ID**: sol-dev\n- **Engine**: codex\n- **Model**: gpt-6.2-sol\n\nFocused coder\n",
+        )
+        .expect("write IDENTITY.md");
+
+        let (profile, defaults) = PersonaLoader::load_with_defaults_from_dir(&md_dir)
+            .await
+            .expect("load md");
+        assert_eq!(profile.identity.id.0, "sol-dev");
+        assert_eq!(defaults.engine.as_deref(), Some("codex"));
+        assert_eq!(defaults.model.as_deref(), Some("gpt-6.2-sol"));
+
+        let json_dir = std::env::temp_dir().join(format!("persona-json-defaults-{nonce}"));
+        PersonaLoader::export_to_dir(&profile, &json_dir)
+            .await
+            .expect("export json");
+        let mut raw: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(json_dir.join("profile.json")).expect("read json"),
+        )
+        .expect("parse json");
+        raw["default_engine"] = serde_json::json!("claude");
+        raw["default_model"] = serde_json::json!("sonnet");
+        std::fs::write(
+            json_dir.join("profile.json"),
+            serde_json::to_string_pretty(&raw).expect("serialize"),
+        )
+        .expect("write json");
+
+        let (_p2, d2) = PersonaLoader::load_with_defaults_from_dir(&json_dir)
+            .await
+            .expect("load json");
+        assert_eq!(d2.engine.as_deref(), Some("claude"));
+        assert_eq!(d2.model.as_deref(), Some("sonnet"));
+
+        std::fs::remove_dir_all(&md_dir).expect("cleanup md");
+        std::fs::remove_dir_all(&json_dir).expect("cleanup json");
     }
 }
