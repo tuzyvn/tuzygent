@@ -24,6 +24,11 @@ pub async fn generate_remediation_subtask(
         execution_phase = crate::ooda::OODA_PHASE_REMEDIATE,
     );
     async move {
+        // Antigravity is not asked for a JSON fix plan (raw model use, forbidden by its terms).
+        // It gets the failed step back with the error, and fixes it as an agent.
+        if !agent_engine::policy::allows_text_only_calls(&executor.engine.engine_kind()) {
+            return Some(retry_with_error_subtask(failed_subtask, error_context, retry_num));
+        }
         info!(
             "🛠️ [OODA Self-Healing] Đang phân tích nguyên nhân lỗi để sinh bước khắc phục (Lần thử {}/{})...",
             retry_num, MAX_SUBTASK_RETRIES
@@ -81,6 +86,32 @@ pub async fn generate_remediation_subtask(
     }
     .instrument(span)
     .await
+}
+
+/// Remediation built without an LLM call: the same step again, with the failure attached.
+pub fn retry_with_error_subtask(
+    failed_subtask: &SubTask,
+    error_context: &str,
+    retry_num: u32,
+) -> SubTask {
+    let id = format!("{}-FIX-{}", failed_subtask.id, retry_num);
+    let title = format!("Remediation: {}", failed_subtask.title);
+    let instruction = format!(
+        "{}\n\nThe previous attempt at this step failed:\n{}\n\nFind the cause, fix it, and complete the step.",
+        failed_subtask.command_or_prompt, error_context
+    );
+    let mut rem = SubTask::new_remediation(
+        &id,
+        &title,
+        &instruction,
+        &failed_subtask.id,
+        error_context,
+        retry_num,
+    );
+    rem.expected_verification = failed_subtask.expected_verification.clone();
+    rem.work_type = failed_subtask.work_type.clone();
+    rem.required_tools = failed_subtask.required_tools.clone();
+    rem
 }
 
 /// Xử lý vòng lặp remediation retry và chèn backtracking task vào hàng đợi subtasks
@@ -196,4 +227,22 @@ pub async fn attempt_remediation_retry(
     }
     .instrument(span)
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn retry_with_error_keeps_the_step_and_attaches_the_failure() {
+        let mut failed = SubTask::new("ST-1", "Write", "Write report.md", "report.md exists");
+        failed.work_type = Some("implementation".into());
+        let rem = retry_with_error_subtask(&failed, "report.md missing", 2);
+        assert_eq!(rem.id, "ST-1-FIX-2");
+        assert!(rem.command_or_prompt.starts_with("Write report.md"));
+        assert!(rem.command_or_prompt.contains("report.md missing"));
+        assert_eq!(rem.expected_verification, "report.md exists");
+        assert_eq!(rem.parent_subtask_id.as_deref(), Some("ST-1"));
+        assert_eq!(rem.work_type.as_deref(), Some("implementation"));
+    }
 }

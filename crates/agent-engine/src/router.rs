@@ -157,9 +157,10 @@ pub fn configured_engine(
         "codex" => Ok(Arc::new(crate::CodexEngine::new(binary, model).with_env(
             single.map(|engine| engine.env.clone()).unwrap_or_default(),
         ))),
-        "claude" | "claude_code" | "claude-code" => {
-            Ok(Arc::new(ClaudeCodeEngine::new(binary, model)))
-        }
+        "claude" | "claude_code" | "claude-code" => Ok(Arc::new(
+            ClaudeCodeEngine::new(binary, model)
+                .with_permission_mode(single.and_then(|engine| engine.permission_mode.clone())),
+        )),
         "antigravity" | "agy" => Ok(Arc::new(AntigravityEngine::new(binary, model))),
         "openai_compatible" => {
             let engine = crate::OpenAiCompatibleEngine::from_config(

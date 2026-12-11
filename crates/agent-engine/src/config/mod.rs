@@ -26,6 +26,7 @@ mod tests {
             interactive_fallback: Some("tmux".into()),
             output_parser: Some("json".into()),
             env: [("MODE".into(), "safe".into())].into(),
+            permission_mode: None,
         };
 
         let serialized = serde_json::to_value(&config).expect("Must serialize config");
@@ -66,6 +67,7 @@ mod tests {
                 source: "/host/credentials.json".into(),
                 target: "/run/credentials.json".into(),
                 readonly: true,
+                engines: Vec::new(),
             }],
             ..SecurityConfig::default()
         };

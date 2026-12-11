@@ -133,9 +133,15 @@ pub(crate) async fn record_episode_memory(
     .to_string();
     let title = task.title.clone();
     let verif_len = all_verifications.len();
+    // Only checks a machine actually ran count as evidence of competence. A step whose
+    // check was left for manual review proves nothing, even when the run "completed".
+    let machine_verified = verif_len > 0
+        && all_verifications
+            .iter()
+            .all(|v| v.passed && !matches!(v.spec, agent_domain::VerificationSpec::Custom { .. }));
     match tokio::task::spawn_blocking(move || {
         let _ = memory.record_episode(&task_id, &episode, all_passed);
-        if all_passed && verif_len > 0 {
+        if all_passed && machine_verified {
             let basis = format!(
                 "Passed {} automated verifications on task {}",
                 verif_len, task_id

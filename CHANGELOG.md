@@ -17,9 +17,32 @@ tagged release.
 
 - Independent subtasks call their engine in parallel. The planner now returns `depends_on` for each subtask, and the runner starts every queued subtask whose dependencies are complete together, up to `[defaults] max_parallel_subtasks` (default `4`, `1` keeps the old order). Verification, remediation, checkpoints and events still run in plan order. A subtask without `depends_on` waits for every earlier subtask as before. `AutonomousOodaLoop::with_max_parallel_subtasks` sets the limit from the SDK.
 - `INTEGRATION.md` explains how to use Tuzygent from another project through the CLI, the REST/WebSocket daemon, the Rust SDK and MCP. The new `agent-core` example `run_goal` runs one OODA goal against another workspace with that workspace's engine and sandbox config.
+- `agent-ctl run` options for callers that drive it from another program:
+  - `--single-step` skips the planner and runs the goal as one step; `--verify SPEC` (repeatable) gives that step machine checks.
+  - `--readonly-path PATH` (repeatable) remounts a workspace subdirectory read-only in the bubblewrap or docker sandbox. Absolute paths, `..` and symlinks leaving the workspace are refused; the host driver refuses the option.
+  - `--engines-config FILE` reads engine config from that file on top of `~/.tuzygent/engines.toml` and ignores the workspace `tuzygent.toml`, so the agent cannot change the engine of later runs.
+  - `--max-retries N` (default `3`) limits reruns of the whole mission. Quota, auth and usage errors are never rerun.
+  - `--summary-json` prints a final stdout line `TUZYGENT_RUN_SUMMARY {json}` with status, exit code, attempts, duration, check counts and error.
+- `agent-ctl run` exit codes: `2` bad arguments, persona or engine config; `3` waiting for approval; `69` quota or auth error; `124` timeout; `130` canceled; `1` other failures.
+- `agent-ctl engines --engines-config FILE` lists the same configuration as `agent-ctl run --engines-config FILE`.
+- `[engines.<name>] permission_mode` for `claude_code` engines passes `--permission-mode` (for example `acceptEdits`). When Claude Code still refuses tool calls, the output ends with a `[claude_code] permission denied …` note.
+- `generic` engines honour `output_parser = "json"` and return the JSON `result` or `content` field.
+- `[security] mount_credentials` entries take `engines = [...]` (engine names, or `"*"` for all). Without it the owner is inferred from the source path. `agent-ctl engines` prints which engines get each mount.
+- `agent_engine::policy` holds the Antigravity usage rules below and links the terms.
 
-### Fixed
+### Changed
 
+- Antigravity terms (<https://antigravity.google/terms>) allow running the unmodified `agy -p` as a subagent of another harness, and forbid using its credentials in other software, using it as a raw model proxy for an external agent loop, and sharing one account across users. Tuzygent now follows them:
+  - Credential mounts and environment variables are scoped per engine. `~/.gemini` and `ANTIGRAVITY_*`, `AGY_*`, `GEMINI_*` only reach the antigravity sandbox; `~/.claude` only claude; `~/.codex` only codex. Verification commands get no engine login. Before, every engine sandbox received every mount, so Claude and Codex could read the Antigravity login.
+  - The antigravity engine only receives whole tasks. The OODA planner gives it the goal as one step instead of asking for a JSON plan, remediation sends back the failed step with its error instead of asking for a JSON fix, and the critic panel and artifact refiner refuse it.
+  - Default config, `tuzygent.toml` and `scripts/bootstrap.sh` write explicit `engines` on each mount.
+
+- `claude -p` without a permission mode refused file writes and still exited `0`, so missions reported success with no files written. See `permission_mode` above.
+- A planner that failed because of quota or auth lost the engine message (`Planner exited with code 1`) and was asked to plan again. The message is kept and planning stops at once. `usage limit` and `hit your limit` now count as quota messages.
+- Credential mounts with `readonly = false` are writable in Bubblewrap and Docker, so an engine can persist its own state. A sign-in error is never retried as a timeout, even if the engine message mentions both.
+- `--persona-path` pointing at a missing directory, or one with no `profile.yaml`, `profile.json` or `IDENTITY.md`, silently used a fallback persona. It is now a usage error.
+- `COMPETENCE.md` recorded "Passed N automated verifications" for steps that only got "manual review required". It now records a competence only when every check is a machine check and passed.
+- `agent-ctl run` reran a failed mission up to three times for any error and replaced timeout and lock messages with generic text. `run` now handles its own reruns and keeps the original message.
 - The OODA planner and remediation calls used `timeout_seconds` capped at 60 seconds, so CLI engines that took longer to plan timed out, retried and failed. Both now use the configured `timeout_seconds`.
 - `TaskService::resume_task_from_checkpoint` left an interrupted step waiting for reconciliation, and `approve_task` refuses those steps, so an interrupted task could never finish. An explicit resume is now the operator's reconciliation and runs that step again. Automatic recovery still holds it for review.
 - `SqliteTaskStore` ran SQLite calls directly on the async worker thread, so a call waiting for the connection lock (up to the 5 s busy timeout) stalled every other task on that worker. On the multi-thread runtime the calls now run in `block_in_place`.

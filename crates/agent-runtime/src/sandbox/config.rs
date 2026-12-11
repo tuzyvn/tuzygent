@@ -26,6 +26,9 @@ pub struct SandboxConfig {
     /// `[security] allow_host_sandbox = true`.
     pub allow_host_execution: bool,
     pub redact_literals: RedactLiterals,
+    /// Paths relative to the working directory that the sandboxed process may read
+    /// but not change (for example `inputs`). Ignored by the host driver.
+    pub readonly_paths: Vec<String>,
 }
 
 /// Type alias for SandboxConfig according to system specification.
@@ -48,6 +51,7 @@ impl Default for SandboxConfig {
             ephemeral_overlay: false,
             allow_host_execution: false,
             redact_literals: RedactLiterals::default(),
+            readonly_paths: Vec::new(),
         }
     }
 }
@@ -64,7 +68,24 @@ impl SandboxConfig {
             ephemeral_overlay: false,
             allow_host_execution: config.security.allow_host_sandbox,
             redact_literals: agent_engine::configured_secret_literals(config),
+            readonly_paths: Vec::new(),
         })
+    }
+
+    /// Keep only the login mounts and environment variables that belong to `engine`.
+    ///
+    /// `None` is for commands Tuzygent runs itself (verification checks). Antigravity's
+    /// login (`~/.gemini`) and keys never reach another engine's sandbox, as its terms
+    /// forbid using them in other software. See [`agent_engine::policy`].
+    pub fn for_engine(&self, engine: Option<&agent_engine::EngineKind>) -> Self {
+        let mut scoped = self.clone();
+        scoped
+            .ro_credentials
+            .retain(|mount| agent_engine::policy::mount_applies_to(mount, engine));
+        scoped
+            .env_whitelist
+            .retain(|name| agent_engine::policy::env_var_applies_to(name, engine));
+        scoped
     }
 
     /// Refuse the host driver unless the operator explicitly acknowledged it.
@@ -88,6 +109,12 @@ impl SandboxConfig {
             );
         }
         Ok(())
+    }
+
+    /// Mount these workspace-relative paths read-only inside the sandbox.
+    pub fn with_readonly_paths(mut self, paths: Vec<String>) -> Self {
+        self.readonly_paths = paths;
+        self
     }
 
     pub fn with_ephemeral_overlay(mut self, enabled: bool) -> Self {
@@ -159,5 +186,46 @@ mod tests {
             .values()
             .iter()
             .any(|value| value == "configured-workspace-secret"));
+    }
+}
+
+#[cfg(test)]
+mod engine_scope_tests {
+    use super::*;
+    use agent_engine::EngineKind;
+
+    #[test]
+    fn antigravity_login_and_keys_stay_in_its_own_sandbox() {
+        let config = SandboxConfig::default();
+        let targets = |kind: Option<&EngineKind>| -> Vec<String> {
+            config
+                .for_engine(kind)
+                .ro_credentials
+                .into_iter()
+                .map(|mount| mount.target)
+                .collect()
+        };
+        let claude = config.for_engine(Some(&EngineKind::ClaudeCode));
+        assert!(!targets(Some(&EngineKind::ClaudeCode)).contains(&"/root/.gemini".to_string()));
+        assert!(targets(Some(&EngineKind::ClaudeCode)).contains(&"/root/.claude".to_string()));
+        assert!(!claude
+            .env_whitelist
+            .iter()
+            .any(|v| v == "ANTIGRAVITY_API_KEY"));
+        assert!(!claude.env_whitelist.iter().any(|v| v == "GEMINI_API_KEY"));
+        assert!(claude
+            .env_whitelist
+            .iter()
+            .any(|v| v == "ANTHROPIC_API_KEY"));
+
+        assert_eq!(
+            targets(Some(&EngineKind::Antigravity)),
+            vec!["/root/.gemini".to_string()]
+        );
+        let agy = config.for_engine(Some(&EngineKind::Antigravity));
+        assert!(agy.env_whitelist.iter().any(|v| v == "ANTIGRAVITY_API_KEY"));
+
+        assert!(targets(Some(&EngineKind::Generic("probe".into()))).is_empty());
+        assert!(targets(None).is_empty());
     }
 }

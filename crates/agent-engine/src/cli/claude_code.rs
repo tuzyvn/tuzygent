@@ -9,6 +9,9 @@ pub struct ClaudeCodeEngine {
     pub binary_path: String,
     pub model: Option<String>,
     pub env_vars: HashMap<String, String>,
+    /// Passed as `--permission-mode`. `None` keeps Claude Code's default, which
+    /// refuses file edits in `-p` mode.
+    pub permission_mode: Option<String>,
 }
 
 fn resolve_claude_binary(binary_path: Option<String>) -> String {
@@ -51,13 +54,41 @@ impl ClaudeCodeEngine {
             binary_path: resolve_claude_binary(binary_path),
             model,
             env_vars: HashMap::new(),
+            permission_mode: None,
         }
+    }
+
+    pub fn with_permission_mode(mut self, mode: Option<String>) -> Self {
+        self.permission_mode = mode.filter(|m| !m.trim().is_empty());
+        self
     }
 
     pub fn with_env(mut self, env: HashMap<String, String>) -> Self {
         self.env_vars = env;
         self
     }
+}
+
+/// Claude Code reports refused tool calls in `permission_denials` while still
+/// exiting 0. Surface them so callers do not mistake a refused write for success.
+fn permission_denial_note(json: &Value) -> Option<String> {
+    let denials = json.get("permission_denials")?.as_array()?;
+    if denials.is_empty() {
+        return None;
+    }
+    let tools: Vec<&str> = denials
+        .iter()
+        .map(|d| {
+            d.get("tool_name")
+                .and_then(Value::as_str)
+                .unwrap_or("unknown")
+        })
+        .collect();
+    Some(format!(
+        "\n\n[claude_code] permission denied for {} tool call(s): {}. Set permission_mode in engines.toml to allow them.",
+        tools.len(),
+        tools.join(", ")
+    ))
 }
 
 #[async_trait]
@@ -77,6 +108,9 @@ impl ComputeEngine for ClaudeCodeEngine {
         if let Some(model) = &self.model {
             args.extend(["--model".into(), model.clone()]);
         }
+        if let Some(mode) = &self.permission_mode {
+            args.extend(["--permission-mode".into(), mode.clone()]);
+        }
         let output =
             crate::process::run_command(input, &self.binary_path, &args, &self.env_vars, None)
                 .await?;
@@ -87,13 +121,17 @@ impl ComputeEngine for ClaudeCodeEngine {
 
         // Extract clean text from JSON output if available
         let mut final_text = if let Ok(json) = serde_json::from_str::<Value>(&stdout) {
-            if let Some(result_text) = json.get("result").and_then(|r| r.as_str()) {
+            let mut text = if let Some(result_text) = json.get("result").and_then(|r| r.as_str()) {
                 result_text.to_string()
             } else if let Some(content) = json.get("content").and_then(|c| c.as_str()) {
                 content.to_string()
             } else {
-                stdout
+                stdout.clone()
+            };
+            if let Some(note) = permission_denial_note(&json) {
+                text.push_str(&note);
             }
+            text
         } else {
             stdout
         };
@@ -115,5 +153,32 @@ impl ComputeEngine for ClaudeCodeEngine {
 
     fn engine_kind(&self) -> EngineKind {
         EngineKind::ClaudeCode
+    }
+}
+
+#[cfg(test)]
+mod permission_tests {
+    use super::*;
+
+    #[test]
+    fn permission_denials_are_reported() {
+        let json: Value = serde_json::json!({
+            "result": "ok",
+            "permission_denials": [{"tool_name": "Write"}, {"tool_name": "Bash"}]
+        });
+        let note = permission_denial_note(&json).expect("denials must produce a note");
+        assert!(note.contains("2 tool call(s): Write, Bash"));
+        assert!(permission_denial_note(&serde_json::json!({"permission_denials": []})).is_none());
+        assert!(permission_denial_note(&serde_json::json!({"result": "ok"})).is_none());
+    }
+
+    #[test]
+    fn empty_permission_mode_is_ignored() {
+        let engine = ClaudeCodeEngine::new(Some("/bin/true".into()), None)
+            .with_permission_mode(Some("  ".into()));
+        assert!(engine.permission_mode.is_none());
+        let engine = ClaudeCodeEngine::new(Some("/bin/true".into()), None)
+            .with_permission_mode(Some("acceptEdits".into()));
+        assert_eq!(engine.permission_mode.as_deref(), Some("acceptEdits"));
     }
 }

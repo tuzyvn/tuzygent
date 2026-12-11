@@ -222,8 +222,11 @@ impl ExecutionService {
         s_input.timeout_seconds = timeout_secs;
 
         let workdir = Path::new(&s_input.working_dir);
-        let s_env =
-            SandboxEnvironment::with_config(&self.workspace_dir, self.sandbox_config.clone());
+        let engine_kind = engine.engine_kind();
+        let s_env = SandboxEnvironment::with_config(
+            &self.workspace_dir,
+            self.sandbox_config.for_engine(Some(&engine_kind)),
+        );
         s_input.command_sandbox = s_env.command_sandbox(workdir);
 
         info!(

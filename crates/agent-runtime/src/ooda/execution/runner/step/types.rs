@@ -27,6 +27,9 @@ pub fn is_auth_or_quota_message(msg: &str) -> bool {
         || lower.contains("model_not_found")
         || lower.contains("billing_not_active")
         || lower.contains("credit balance")
+        || lower.contains("usage limit")
+        || lower.contains("hit your limit")
+        || agent_engine::is_sign_in_required_message(msg)
 }
 
 /// Returns true if the error message indicates a stale snapshot reference (`STALE_REF` or `-32004`).

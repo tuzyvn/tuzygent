@@ -136,7 +136,7 @@ impl TaskVerifier<'_> {
                 input.max_output_bytes = Some(self.guardrail.max_output_bytes);
                 input.command_sandbox = crate::sandbox::SandboxEnvironment::with_config(
                     self.workspace_dir,
-                    self.sandbox.clone(),
+                    self.sandbox.for_engine(None),
                 )
                 .command_sandbox(self.workspace_dir);
                 let secrets = self.sandbox.redact_literals.snapshot();

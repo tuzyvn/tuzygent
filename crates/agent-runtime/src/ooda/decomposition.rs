@@ -74,6 +74,13 @@ impl GoalDecomposer {
             execution_phase = super::OODA_PHASE_DECIDE,
         );
         async move {
+            // Antigravity only takes whole tasks as a subagent: asking it for a JSON plan would
+            // use it as a raw model for Tuzygent's loop, which its terms forbid.
+            let engine_kind = self.engine.engine_kind();
+            if !agent_engine::policy::allows_text_only_calls(&engine_kind) {
+                info!("🧠 [OODA Planner] {engine_kind}: không lập kế hoạch bằng LLM, giao cả mục tiêu thành một bước");
+                return Ok(vec![Self::whole_goal_subtask(task_title, goal_description)]);
+            }
             info!("🧠 [OODA Planner] Phân tích mục tiêu và phân rã Subtasks động qua LLM...");
 
         let planning_prompt = format!(
@@ -122,8 +129,18 @@ impl GoalDecomposer {
                         Err(error) => last_error = error,
                     }
                 }
-                Ok(out) => last_error = format!("Planner exited with code {}", out.exit_code),
+                Ok(out) => {
+                    last_error = format!(
+                        "Planner exited with code {} | stdout: {}",
+                        out.exit_code,
+                        excerpt(&out.stdout_content, 500)
+                    )
+                }
                 Err(error) => last_error = format!("Planner failed: {error}"),
+            }
+            // A second attempt cannot fix an exhausted quota or a bad credential.
+            if crate::ooda::execution::runner::step::is_auth_or_quota_message(&last_error) {
+                return Err(format!("Planning failed: {last_error}"));
             }
             if attempt == 0 {
                 input.prompt_or_command.push_str(&format!(
@@ -137,10 +154,25 @@ impl GoalDecomposer {
         .await
     }
 
+    /// One subtask carrying the whole goal, for engines that only accept complete tasks.
+    pub fn whole_goal_subtask(task_title: &str, goal_description: &str) -> SubTask {
+        let instruction = if goal_description.trim().is_empty() {
+            task_title
+        } else {
+            goal_description
+        };
+        let mut step = SubTask::new("ST-1", task_title, instruction, "");
+        step.work_type = Some("implementation".into());
+        step
+    }
+
     fn parse_plan(raw: &str, max_subtasks: usize) -> Result<Vec<SubTask>, String> {
-        let subtasks = Self::parse_subtasks(raw, true).ok_or("Invalid plan JSON or missing required fields")?;
+        let subtasks = Self::parse_subtasks(raw, true)
+            .ok_or("Invalid plan JSON or missing required fields")?;
         if subtasks.is_empty() || subtasks.len() > max_subtasks {
-            return Err(format!("Plan must contain between 1 and {max_subtasks} subtasks"));
+            return Err(format!(
+                "Plan must contain between 1 and {max_subtasks} subtasks"
+            ));
         }
         let mut ids = HashSet::new();
         for step in &subtasks {
@@ -205,11 +237,23 @@ impl GoalDecomposer {
         let mut subtasks = Vec::new();
 
         for (idx, item) in arr.iter().enumerate() {
-            if strict && [
-                item.get("id"), item.get("title"),
-                item.get("command_or_prompt").or_else(|| item.get("command")).or_else(|| item.get("prompt")),
-                item.get("expected_verification").or_else(|| item.get("verification")),
-            ].iter().any(|field| field.and_then(Value::as_str).is_none_or(|value| value.trim().is_empty())) {
+            if strict
+                && [
+                    item.get("id"),
+                    item.get("title"),
+                    item.get("command_or_prompt")
+                        .or_else(|| item.get("command"))
+                        .or_else(|| item.get("prompt")),
+                    item.get("expected_verification")
+                        .or_else(|| item.get("verification")),
+                ]
+                .iter()
+                .any(|field| {
+                    field
+                        .and_then(Value::as_str)
+                        .is_none_or(|value| value.trim().is_empty())
+                })
+            {
                 return None;
             }
             let id = item
@@ -237,14 +281,33 @@ impl GoalDecomposer {
                 .to_string();
 
             let mut subtask = SubTask::new(&id, &title, &command_or_prompt, &expected_verification);
-            subtask.work_type = item.get("work_type").and_then(Value::as_str).map(str::to_owned);
-            subtask.required_tools = item.get("required_tools").and_then(Value::as_array).and_then(|a| a.iter().map(|v| v.as_str().map(str::to_owned)).collect());
-            subtask.depends_on = item.get("depends_on").and_then(Value::as_array).and_then(|a| a.iter().map(|v| v.as_str().map(str::to_owned)).collect());
+            subtask.work_type = item
+                .get("work_type")
+                .and_then(Value::as_str)
+                .map(str::to_owned);
+            subtask.required_tools = item
+                .get("required_tools")
+                .and_then(Value::as_array)
+                .and_then(|a| a.iter().map(|v| v.as_str().map(str::to_owned)).collect());
+            subtask.depends_on = item
+                .get("depends_on")
+                .and_then(Value::as_array)
+                .and_then(|a| a.iter().map(|v| v.as_str().map(str::to_owned)).collect());
             subtasks.push(subtask);
         }
 
         Some(subtasks)
     }
+}
+
+/// First `max_chars` characters of engine output, trimmed, for error messages.
+fn excerpt(text: &str, max_chars: usize) -> String {
+    let trimmed = text.trim();
+    let mut out: String = trimmed.chars().take(max_chars).collect();
+    if trimmed.chars().count() > max_chars {
+        out.push_str("...");
+    }
+    out
 }
 
 #[cfg(test)]
@@ -254,11 +317,21 @@ mod tests {
     #[test]
     fn plan_dependencies_must_name_earlier_subtasks() {
         let step = |id: &str, deps: &str| {
-            format!(r#"{{"id":"{id}","title":"t","command_or_prompt":"c","expected_verification":"v","depends_on":{deps}}}"#)
+            format!(
+                r#"{{"id":"{id}","title":"t","command_or_prompt":"c","expected_verification":"v","depends_on":{deps}}}"#
+            )
         };
-        let valid = format!("[{},{},{}]", step("a", "[]"), step("b", "[]"), step("c", r#"["a","b"]"#));
+        let valid = format!(
+            "[{},{},{}]",
+            step("a", "[]"),
+            step("b", "[]"),
+            step("c", r#"["a","b"]"#)
+        );
         let plan = GoalDecomposer::parse_plan(&valid, 5).unwrap();
-        assert_eq!(plan[2].depends_on.as_deref(), Some(&["a".to_string(), "b".to_string()][..]));
+        assert_eq!(
+            plan[2].depends_on.as_deref(),
+            Some(&["a".to_string(), "b".to_string()][..])
+        );
         assert_eq!(plan[0].depends_on.as_deref(), Some(&[][..]));
 
         let forward = format!("[{},{}]", step("a", r#"["b"]"#), step("b", "[]"));
@@ -266,8 +339,12 @@ mod tests {
         let own = format!("[{}]", step("a", r#"["a"]"#));
         assert!(GoalDecomposer::parse_plan(&own, 5).is_err());
 
-        let legacy = r#"[{"id":"a","title":"t","command_or_prompt":"c","expected_verification":"v"}]"#;
-        assert_eq!(GoalDecomposer::parse_plan(legacy, 5).unwrap()[0].depends_on, None);
+        let legacy =
+            r#"[{"id":"a","title":"t","command_or_prompt":"c","expected_verification":"v"}]"#;
+        assert_eq!(
+            GoalDecomposer::parse_plan(legacy, 5).unwrap()[0].depends_on,
+            None
+        );
     }
     use agent_engine::{EngineKind, EngineOutput};
     use async_trait::async_trait;
@@ -293,7 +370,10 @@ mod tests {
 
     #[test]
     fn preserves_routing_metadata_and_legacy_subtasks() {
-        let parsed = GoalDecomposer::parse_subtasks_json(r#"[{"id":"one","work_type":"analysis","required_tools":[]},{"id":"old"}]"#).unwrap();
+        let parsed = GoalDecomposer::parse_subtasks_json(
+            r#"[{"id":"one","work_type":"analysis","required_tools":[]},{"id":"old"}]"#,
+        )
+        .unwrap();
         assert_eq!(parsed[0].work_type.as_deref(), Some("analysis"));
         assert_eq!(parsed[0].required_tools.as_deref(), Some(&[][..]));
         assert!(parsed[1].work_type.is_none() && parsed[1].required_tools.is_none());
@@ -398,8 +478,46 @@ Done!"#;
     async fn invalid_planner_output_fails_instead_of_creating_a_fallback_step() {
         let decomposer = GoalDecomposer::new(
             Arc::new(StaticPlanningEngine("not json")),
-            GuardrailPolicy::default(), "/tmp", None, 30,
+            GuardrailPolicy::default(),
+            "/tmp",
+            None,
+            30,
         );
-        assert!(decomposer.decompose_goal("Plan", "Do work", Path::new("/tmp"), "").await.is_err());
+        assert!(decomposer
+            .decompose_goal("Plan", "Do work", Path::new("/tmp"), "")
+            .await
+            .is_err());
+    }
+
+    /// Fails the test if the planner sends Antigravity any call.
+    struct RefusingAntigravity;
+
+    #[async_trait]
+    impl ComputeEngine for RefusingAntigravity {
+        async fn execute(&self, _input: &EngineInput) -> Result<EngineOutput, EngineError> {
+            panic!("the planner must not call Antigravity for a JSON plan");
+        }
+
+        fn engine_kind(&self) -> EngineKind {
+            EngineKind::Antigravity
+        }
+    }
+
+    #[tokio::test]
+    async fn antigravity_gets_the_whole_goal_without_a_planning_call() {
+        let decomposer = GoalDecomposer::new(
+            Arc::new(RefusingAntigravity),
+            GuardrailPolicy::default(),
+            "/tmp",
+            None,
+            30,
+        );
+        let plan = decomposer
+            .decompose_goal("Report", "Write report.md", Path::new("/tmp"), "")
+            .await
+            .unwrap();
+        assert_eq!(plan.len(), 1);
+        assert_eq!(plan[0].command_or_prompt, "Write report.md");
+        assert_eq!(plan[0].work_type.as_deref(), Some("implementation"));
     }
 }

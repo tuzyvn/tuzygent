@@ -43,7 +43,8 @@ sandbox_driver = "bubblewrap"   # bubblewrap | docker | host
 [security]
 allowed_env_vars = ["ANTHROPIC_API_KEY"]
 mount_credentials = [
-    { source = "~/.claude", target = "/root/.claude", readonly = true },
+    # engines: engine nào được nhận mount này. Đăng nhập Antigravity (~/.gemini) không bao giờ vào sandbox engine khác.
+    { source = "~/.claude", target = "/root/.claude", readonly = true, engines = ["claude"] },
 ]
 
 [engines.claude]

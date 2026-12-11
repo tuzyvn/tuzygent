@@ -42,6 +42,7 @@ pub async fn run_command(cli: Cli) -> anyhow::Result<()> {
             timeout,
             auto_approve,
             dangerously_allow_host,
+            options,
         } => {
             run::handle(run::RunArgs {
                 agent_id,
@@ -53,10 +54,15 @@ pub async fn run_command(cli: Cli) -> anyhow::Result<()> {
                 timeout,
                 auto_approve,
                 dangerously_allow_host,
+                options,
             })
             .await?
         }
-        Commands::Engines { workspace, test } => engines::handle(workspace, test).await?,
+        Commands::Engines {
+            workspace,
+            engines_config,
+            test,
+        } => engines::handle(workspace, test, engines_config).await?,
         Commands::RunWorkflow {
             workflow_id,
             catalog_path,

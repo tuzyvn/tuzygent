@@ -1,12 +1,18 @@
 use agent_engine::config::EnginesConfig;
 use agent_engine::{EngineInput, EngineRouter};
 use agent_runtime::SandboxConfig;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-pub async fn handle(workspace: String, test: Option<String>) -> anyhow::Result<()> {
-    let ws_path = Path::new(&workspace);
-    let config = EnginesConfig::load_hierarchical(Some(ws_path));
+pub async fn handle(
+    workspace: String,
+    test: Option<String>,
+    engines_config: Option<PathBuf>,
+) -> anyhow::Result<()> {
+    let config = match engines_config {
+        Some(path) => EnginesConfig::load_with_file(&path).map_err(anyhow::Error::msg)?,
+        None => EnginesConfig::load_hierarchical(Some(Path::new(&workspace))),
+    };
     let detected_driver = SandboxConfig::detect_best_driver();
 
     println!("============================================================");
@@ -39,9 +45,25 @@ pub async fn handle(workspace: String, test: Option<String>) -> anyhow::Result<(
 
     println!("\n🔐 Allowed Credential Passthrough:");
     for cred in &config.security.mount_credentials {
+        let scope: Vec<String> = [
+            agent_engine::EngineKind::ClaudeCode,
+            agent_engine::EngineKind::Codex,
+            agent_engine::EngineKind::Antigravity,
+        ]
+        .iter()
+        .filter(|kind| agent_engine::policy::mount_applies_to(cred, Some(kind)))
+        .map(ToString::to_string)
+        .collect();
+        let scope = if agent_engine::policy::mount_applies_to(cred, None) {
+            "all engines".to_string()
+        } else if scope.is_empty() {
+            cred.engines.join(", ")
+        } else {
+            scope.join(", ")
+        };
         println!(
-            "  • {} -> {} (ro: {})",
-            cred.source, cred.target, cred.readonly
+            "  • {} -> {} (ro: {}, engines: {})",
+            cred.source, cred.target, cred.readonly, scope
         );
     }
     println!("  Env Whitelist: {:?}", config.security.allowed_env_vars);

@@ -300,11 +300,13 @@ fn test_wrap_command_bubblewrap_credential_and_env_injection() {
                 source: cred_file.to_string_lossy().to_string(),
                 target: "/root/token.json".to_string(),
                 readonly: true,
+                engines: Vec::new(),
             },
             CredentialMount {
                 source: non_existent_cred.to_string_lossy().to_string(),
                 target: "/root/missing.json".to_string(),
                 readonly: true,
+                engines: Vec::new(),
             },
         ],
         env_whitelist: vec![test_env_key.to_string(), missing_env_key.to_string()],
@@ -353,6 +355,7 @@ fn test_wrap_command_docker_driver() {
             source: cred_file.to_string_lossy().to_string(),
             target: "/root/docker_key.pem".to_string(),
             readonly: true,
+            engines: Vec::new(),
         }],
         env_whitelist: vec![test_env_key.to_string()],
         ..Default::default()
@@ -765,4 +768,31 @@ fn test_ephemeral_overlay_bwrap_execution_isolation() {
     }
 
     let _ = std::fs::remove_dir_all(&test_dir);
+}
+
+#[test]
+fn test_wrap_command_bubblewrap_writable_state_mount() {
+    let state_dir = unique_test_dir("sandbox_state");
+    let config = SandboxConfig {
+        driver: SandboxDriverKind::Bubblewrap,
+        ro_credentials: vec![CredentialMount {
+            source: state_dir.to_string_lossy().to_string(),
+            target: "/root/.gemini".to_string(),
+            readonly: false,
+            engines: Vec::new(),
+        }],
+        ..Default::default()
+    };
+    let env = SandboxEnvironment::with_config(".", config);
+    let (_, args) = env.wrap_command("whoami", &[], Path::new("/tmp"));
+
+    let source = state_dir.to_string_lossy().to_string();
+    assert!(args
+        .windows(3)
+        .any(|w| w == ["--bind", source.as_str(), "/root/.gemini"]));
+    assert!(!args
+        .windows(3)
+        .any(|w| w == ["--ro-bind", source.as_str(), "/root/.gemini"]));
+
+    let _ = std::fs::remove_dir_all(&state_dir);
 }

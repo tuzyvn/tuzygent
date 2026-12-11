@@ -13,6 +13,36 @@ pub fn expand_home(path_str: &str) -> PathBuf {
     PathBuf::from(path_str)
 }
 
+/// Resolve `config.readonly_paths` against the (canonical) working directory.
+///
+/// Absolute paths, `..` components, missing paths and paths whose real location
+/// (after following symlinks) is outside the working directory are skipped.
+pub fn resolve_readonly_paths(config: &SandboxConfig, run_dir: &Path) -> Vec<PathBuf> {
+    let mut resolved = Vec::new();
+    for rel in &config.readonly_paths {
+        let rel_path = Path::new(rel.trim());
+        if rel.trim().is_empty()
+            || rel_path.is_absolute()
+            || rel_path
+                .components()
+                .any(|c| matches!(c, std::path::Component::ParentDir))
+        {
+            tracing::warn!(
+                "Ignoring read-only path {rel:?}: must be relative and inside the workspace"
+            );
+            continue;
+        }
+        match std::fs::canonicalize(run_dir.join(rel_path)) {
+            Ok(real) if real.starts_with(run_dir) && real != run_dir => resolved.push(real),
+            Ok(_) => {
+                tracing::warn!("Ignoring read-only path {rel:?}: it points outside the workspace")
+            }
+            Err(_) => tracing::warn!("Ignoring read-only path {rel:?}: it does not exist"),
+        }
+    }
+    resolved
+}
+
 /// Wrap an OS command with the configured Sandbox driver (Docker, Bubblewrap, or Host).
 pub fn wrap_command(
     config: &SandboxConfig,
@@ -84,6 +114,12 @@ pub fn wrap_command(
                 bwrap_args.push(dir_str.clone());
             }
 
+            // Later mounts win: re-mount protected sub-paths read-only over the writable workdir.
+            for path in resolve_readonly_paths(config, run_dir) {
+                let path = path.to_string_lossy().to_string();
+                bwrap_args.extend(["--ro-bind".to_string(), path.clone(), path]);
+            }
+
             bwrap_args.push("--chdir".to_string());
             bwrap_args.push(dir_str);
 
@@ -106,7 +142,15 @@ pub fn wrap_command(
             for mount in &config.ro_credentials {
                 let expanded_source = expand_home(&mount.source);
                 if expanded_source.exists() {
-                    bwrap_args.push("--ro-bind".to_string());
+                    // `readonly = false` is for an engine's own state directory (logs, sessions).
+                    bwrap_args.push(
+                        if mount.readonly {
+                            "--ro-bind"
+                        } else {
+                            "--bind"
+                        }
+                        .to_string(),
+                    );
                     bwrap_args.push(expanded_source.to_string_lossy().to_string());
                     bwrap_args.push(mount.target.clone());
                 }
@@ -152,6 +196,17 @@ pub fn wrap_command(
                 docker_args.push(format!("{}:/workspace", run_dir.to_string_lossy()));
             }
 
+            for path in resolve_readonly_paths(config, run_dir) {
+                if let Ok(rel) = path.strip_prefix(run_dir) {
+                    docker_args.push("-v".to_string());
+                    docker_args.push(format!(
+                        "{}:/workspace/{}:ro",
+                        path.to_string_lossy(),
+                        rel.to_string_lossy()
+                    ));
+                }
+            }
+
             docker_args.push("-w".to_string());
             docker_args.push("/workspace".to_string());
 
@@ -165,9 +220,10 @@ pub fn wrap_command(
                 if expanded_source.exists() {
                     docker_args.push("-v".to_string());
                     docker_args.push(format!(
-                        "{}:{}:ro",
+                        "{}:{}{}",
                         expanded_source.to_string_lossy(),
-                        mount.target
+                        mount.target,
+                        if mount.readonly { ":ro" } else { "" }
                     ));
                 }
             }
@@ -343,5 +399,61 @@ mod tests {
             PathBuf::from("/absolute/path")
         );
         assert_eq!(expand_home("rel/path"), PathBuf::from("rel/path"));
+    }
+}
+
+#[cfg(test)]
+mod readonly_path_tests {
+    use super::*;
+
+    fn temp_dir(label: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("tz-ro-{label}-{}", Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::canonicalize(dir).unwrap()
+    }
+
+    #[test]
+    fn bubblewrap_remounts_readonly_paths_after_workdir() {
+        let ws = temp_dir("bwrap");
+        std::fs::create_dir_all(ws.join("inputs")).unwrap();
+        let config = SandboxConfig {
+            driver: SandboxDriverKind::Bubblewrap,
+            ..SandboxConfig::default()
+        }
+        .with_readonly_paths(vec![
+            "inputs".into(),
+            "../etc".into(),
+            "/etc".into(),
+            "missing".into(),
+        ]);
+        let (_, args) = wrap_command(&config, "/bin/true", &[], &ws);
+        let ws_str = ws.to_string_lossy().to_string();
+        let inputs = ws.join("inputs").to_string_lossy().to_string();
+        let rw = args
+            .windows(3)
+            .position(|w| w == ["--bind", ws_str.as_str(), ws_str.as_str()])
+            .expect("workdir bind");
+        let ro = args
+            .windows(3)
+            .position(|w| w == ["--ro-bind", inputs.as_str(), inputs.as_str()])
+            .expect("inputs ro-bind");
+        assert!(
+            ro > rw,
+            "read-only mount must come after the writable workdir"
+        );
+        assert!(!args.iter().any(|a| a.contains("missing") || a == "../etc"));
+        std::fs::remove_dir_all(ws).ok();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn symlink_escaping_workspace_is_ignored() {
+        let ws = temp_dir("link");
+        let outside = temp_dir("outside");
+        std::os::unix::fs::symlink(&outside, ws.join("escape")).unwrap();
+        let config = SandboxConfig::default().with_readonly_paths(vec!["escape".into()]);
+        assert!(resolve_readonly_paths(&config, &ws).is_empty());
+        std::fs::remove_dir_all(ws).ok();
+        std::fs::remove_dir_all(outside).ok();
     }
 }

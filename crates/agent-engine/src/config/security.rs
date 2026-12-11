@@ -8,6 +8,11 @@ pub struct CredentialMount {
     pub target: String,
     #[serde(default = "default_true")]
     pub readonly: bool,
+    /// Engines whose sandbox receives this mount (`claude`, `codex`, `antigravity`, a generic
+    /// engine name, or `"*"` for all). Empty: inferred from `source`, see
+    /// [`crate::policy::mount_applies_to`]. Antigravity's login never reaches other engines.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub engines: Vec<String>,
 }
 
 fn is_false(value: &bool) -> bool {
@@ -46,16 +51,19 @@ impl Default for SecurityConfig {
                     source: "~/.codex/auth.json".into(),
                     target: "/root/.codex/auth.json".into(),
                     readonly: true,
+                    engines: vec!["codex".into()],
                 },
                 CredentialMount {
                     source: "~/.gemini".to_string(),
                     target: "/root/.gemini".to_string(),
                     readonly: true,
+                    engines: vec!["antigravity".into()],
                 },
                 CredentialMount {
                     source: "~/.claude".to_string(),
                     target: "/root/.claude".to_string(),
                     readonly: true,
+                    engines: vec!["claude".into()],
                 },
             ],
             allow_host_sandbox: false,

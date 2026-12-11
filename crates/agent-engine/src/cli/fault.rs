@@ -157,7 +157,23 @@ impl CliFaultPolicy {
     }
 }
 
+/// True when the engine CLI reports that nobody is signed in. Running it again cannot fix this,
+/// even when the message also says the sign-in prompt timed out.
+pub fn is_sign_in_required_message(msg: &str) -> bool {
+    let lower = msg.to_lowercase();
+    lower.contains("not logged in")
+        || lower.contains("not logged into")
+        || lower.contains("not signed in")
+        || lower.contains("authentication required")
+        || lower.contains("authentication failed")
+        || lower.contains("please log in")
+        || lower.contains("please sign in")
+}
+
 pub fn is_retryable_cli_error_message(msg: &str) -> bool {
+    if is_sign_in_required_message(msg) {
+        return false;
+    }
     let lower = msg.to_lowercase();
     lower.contains("timeout")
         || lower.contains("timed out")
@@ -181,5 +197,18 @@ pub fn is_retryable_engine_error(err: &EngineError) -> bool {
         EngineError::Timeout => true,
         EngineError::ProcessFailed(msg) => is_retryable_cli_error_message(msg),
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod sign_in_tests {
+    use super::*;
+
+    #[test]
+    fn sign_in_prompt_timeout_is_not_retried() {
+        let msg = "Exit code non-zero: 1 | stdout: authentication failed or timed out";
+        assert!(is_sign_in_required_message(msg));
+        assert!(!is_retryable_cli_error_message(msg));
+        assert!(is_retryable_cli_error_message("request timed out"));
     }
 }

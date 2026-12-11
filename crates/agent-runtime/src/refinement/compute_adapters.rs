@@ -94,6 +94,16 @@ impl ArtifactEvaluator for EngineCriticPanel {
         if self.reviewers.is_empty() {
             return Err("EngineCriticPanel has no reviewers configured".to_string());
         }
+        // Critic scores are text-only calls that steer Tuzygent's loop; Antigravity does not take them.
+        for (_, _, engine) in &self.reviewers {
+            let kind = engine.engine_kind();
+            if !agent_engine::policy::allows_text_only_calls(&kind) {
+                return Err(agent_engine::policy::text_only_call_refused(
+                    &kind,
+                    "Critic review",
+                ));
+            }
+        }
 
         let provenance_artifact = wrap_with_provenance(
             "refinement-subject",
@@ -214,6 +224,13 @@ impl ArtifactRefiner for EngineArtifactRefiner {
         critique: &PanelRubricScore,
         round: usize,
     ) -> Result<String, String> {
+        let kind = self.engine.engine_kind();
+        if !agent_engine::policy::allows_text_only_calls(&kind) {
+            return Err(agent_engine::policy::text_only_call_refused(
+                &kind,
+                "Artifact rewrite",
+            ));
+        }
         let wrapped_best = wrap_with_provenance(
             "refinement-best",
             &format!("best-before-round-{round}"),

@@ -7,6 +7,7 @@ pub mod api;
 pub mod backoff;
 pub mod cli;
 pub mod config;
+pub mod policy;
 pub mod process;
 pub mod router;
 pub mod tmux;
@@ -23,10 +24,10 @@ pub use backoff::BackoffPolicy;
 pub use cli::chaos as cli_chaos;
 pub use cli::{
     antigravity, claude_code, codex, generic, is_retryable_cli_error_message,
-    is_retryable_engine_error as is_retryable_cli_engine_error, mock, simulate_cli_fault,
-    AntigravityEngine, BenchmarkMockCliEngine, ClaudeCodeEngine, CliBenchmarkHarness,
-    CliBenchmarkStats, CliError, CliFault, CliFaultPolicy, CodexEngine, GenericCliEngine,
-    MockEngine, ResilientCliEngine, ResilientCliManager, ResilientCliWrapper,
+    is_retryable_engine_error as is_retryable_cli_engine_error, is_sign_in_required_message, mock,
+    simulate_cli_fault, AntigravityEngine, BenchmarkMockCliEngine, ClaudeCodeEngine,
+    CliBenchmarkHarness, CliBenchmarkStats, CliError, CliFault, CliFaultPolicy, CodexEngine,
+    GenericCliEngine, MockEngine, ResilientCliEngine, ResilientCliManager, ResilientCliWrapper,
 };
 pub use config::*;
 pub use router::*;

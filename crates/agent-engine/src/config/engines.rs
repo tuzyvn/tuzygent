@@ -19,6 +19,10 @@ pub struct SingleEngineConfig {
     pub output_parser: Option<String>,
     #[serde(default)]
     pub env: HashMap<String, String>,
+    /// Claude Code only: value for `--permission-mode` (for example `acceptEdits`).
+    /// Without it `claude -p` refuses file writes and still exits 0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub permission_mode: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -65,6 +69,7 @@ impl Default for EnginesConfig {
                 interactive_fallback: Some("tmux".to_string()),
                 output_parser: Some("json_stream".to_string()),
                 env: HashMap::new(),
+                permission_mode: None,
             },
         );
 
@@ -85,6 +90,7 @@ impl Default for EnginesConfig {
                 interactive_fallback: Some("tmux".to_string()),
                 output_parser: Some("json".to_string()),
                 env: HashMap::new(),
+                permission_mode: None,
             },
         );
 
@@ -100,6 +106,7 @@ impl Default for EnginesConfig {
                 interactive_fallback: None,
                 output_parser: Some("codex_jsonl".into()),
                 env: HashMap::new(),
+                permission_mode: None,
             },
         );
 

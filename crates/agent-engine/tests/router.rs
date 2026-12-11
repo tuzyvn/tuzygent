@@ -80,6 +80,7 @@ async fn configured_engine_builds_the_engine_kind_declared_in_config() {
             interactive_fallback: None,
             output_parser: None,
             env: HashMap::new(),
+            permission_mode: None,
         },
     );
 
@@ -100,11 +101,13 @@ async fn configured_engine_builds_the_engine_kind_declared_in_config() {
 fn openai_compatible_resolves_alias_and_validates_settings() {
     let mut config = EnginesConfig::default();
     config
-        .merge_toml(r#"
+        .merge_toml(
+            r#"
         [engines.team]
         kind = "openai_compatible"
         base_url = "http://127.0.0.1:8000/v1"
-        "#)
+        "#,
+        )
         .unwrap();
 
     assert!(configured_engine(&config, "team", None).is_err());

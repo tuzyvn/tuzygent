@@ -293,6 +293,13 @@ Mỗi `agents/<id>.md` có YAML frontmatter và thân Markdown làm system promp
 
 `agent-domain` che secret trước khi ghi bộ nhớ bền và bọc dữ liệu ngoài trong envelope nguồn gốc. Sandbox áp `SANDBOX_ENV_NEVER_LIST` (`LD_PRELOAD`, `DYLD_*`, `BASH_ENV`, …) và `verify_sandbox_plan` trước khi chạy. Engine CLI (`claude`, `codex`, `antigravity`/`agy`) chạy như driver cục bộ cho một người dùng, bằng đăng nhập của chính người đó. Tuzygent không xoay vòng nhiều tài khoản để vượt hạn mức và không đóng gói tài khoản thuê bao thành API: daemon không có `/v1/chat/completions` hay `/v1/models`. Cần truy cập qua API thì dùng engine API key (`openai_compatible`).
 
+**Điều khoản Antigravity** ([terms](https://antigravity.google/terms), [FAQ](https://antigravity.google/docs/faq/)). Được phép chạy `agy -p` nguyên bản như công cụ hoặc agent con của harness khác. Cấm dùng đăng nhập (OAuth token) của Antigravity trong phần mềm khác, sửa hoặc lách runtime, dùng nó làm proxy mô hình thô cho vòng lặp agent bên ngoài, và dùng chung, gộp hay bán lại một tài khoản cho nhiều người. Tuzygent tuân theo như sau:
+
+- Engine `antigravity` chỉ gọi binary `agy` chính thức qua `agy -p`; Tuzygent không đọc token của nó.
+- Antigravity chỉ nhận nguyên nhiệm vụ để tự làm. Tuzygent không gửi cho nó các lời gọi chỉ để sinh chữ điều khiển vòng lặp của Tuzygent: planner giao cả mục tiêu thành một bước, remediation giao lại đúng bước hỏng kèm lỗi, critic và refiner từ chối engine này (`agent_engine::policy`).
+- Mỗi `mount_credentials` chỉ vào sandbox của engine sở hữu nó (`engines = [...]`; bỏ trống thì suy theo đường dẫn: `~/.gemini`, `antigravity` → antigravity, `~/.claude` → claude, `~/.codex` → codex). Biến `ANTIGRAVITY_*`, `AGY_*`, `GEMINI_*` chỉ vào sandbox antigravity (và engine generic tên `gemini`). Lệnh kiểm tra (verification) không nhận đăng nhập của engine nào. Driver `host` không có sandbox nên không tách được; đừng dùng nó cùng nhiều engine.
+- Daemon chỉ dành cho một người, bằng đăng nhập của chính người đó; không mở daemon cho nhiều người dùng chung một tài khoản Antigravity.
+
 ---
 
 ## Cấu hình engine
@@ -324,9 +331,9 @@ allowed_env_vars = [
     "AGY_BIN"
 ]
 mount_credentials = [
-    { source = "~/.codex/auth.json", target = "/root/.codex/auth.json", readonly = true },
-    { source = "~/.gemini", target = "/root/.gemini", readonly = true },
-    { source = "~/.claude", target = "/root/.claude", readonly = true }
+    { source = "~/.codex/auth.json", target = "/root/.codex/auth.json", readonly = true, engines = ["codex"] },
+    { source = "~/.gemini", target = "/root/.gemini", readonly = true, engines = ["antigravity"] },
+    { source = "~/.claude", target = "/root/.claude", readonly = true, engines = ["claude"] }
 ]
 
 [engines.antigravity]

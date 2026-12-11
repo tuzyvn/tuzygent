@@ -100,9 +100,9 @@ fi
   echo "    \"STACKPILOT_TOKEN\""
   echo "]"
   echo "mount_credentials = ["
-  echo "    { source = \"~/.codex/auth.json\", target = \"/root/.codex/auth.json\", readonly = true },"
-  echo "    { source = \"~/.gemini\", target = \"/root/.gemini\", readonly = true },"
-  echo "    { source = \"~/.claude\", target = \"/root/.claude\", readonly = true }"
+  echo "    { source = \"~/.codex/auth.json\", target = \"/root/.codex/auth.json\", readonly = true, engines = [\"codex\"] },"
+  echo "    { source = \"~/.gemini\", target = \"/root/.gemini\", readonly = true, engines = [\"antigravity\"] },"
+  echo "    { source = \"~/.claude\", target = \"/root/.claude\", readonly = true, engines = [\"claude\"] }"
   echo "]"
 
   if [[ -n "$AGY_DETECTED" ]]; then

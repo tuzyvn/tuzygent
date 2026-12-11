@@ -242,6 +242,11 @@ pub mod exit_codes {
     pub const TRANSIENT_INTERMITTENT: i32 = 75; // EX_TEMPFAIL
     pub const TIMEOUT: i32 = 124;
     pub const TERMINATED_SIGNAL: i32 = 130;
+    /// `run`: a step was blocked by a safety policy and waits for approval.
+    pub const NEEDS_APPROVAL: i32 = 3;
+    /// `run`: the engine reported an exhausted quota, a rate limit or a credential
+    /// problem. Rerunning right away will not help.
+    pub const AUTH_OR_QUOTA: i32 = 69;
 }
 
 /// Safe exit code abstraction classifying process termination reasons
@@ -303,6 +308,47 @@ impl SafeExitCode {
     }
 }
 
+/// Options of `agent-ctl run` meant for programs that drive the CLI.
+#[derive(clap::Args, Debug, Clone, PartialEq, Eq)]
+pub struct RunOptions {
+    /// Skip the planner and run the goal as one step (one engine call plus its checks).
+    #[arg(long)]
+    pub single_step: bool,
+    /// Check for `--single-step`, one per flag, e.g. `file: out/a.md` or
+    /// `contains: out/a.md | YC-1`. Without machine-checkable specs the step only
+    /// gets "needs review" and the run still exits 0.
+    #[arg(long = "verify", value_name = "SPEC", requires = "single_step")]
+    pub verify: Vec<String>,
+    /// Workspace-relative path the agent may read but not change (repeatable), e.g. `inputs`.
+    #[arg(long = "readonly-path", value_name = "PATH")]
+    pub readonly_paths: Vec<String>,
+    /// Engine config file to use on top of ~/.tuzygent/engines.toml.
+    /// Workspace `tuzygent.toml` files are then ignored.
+    #[arg(long, value_name = "FILE")]
+    pub engines_config: Option<PathBuf>,
+    /// How many times to rerun the whole mission after a failure (quota, auth and
+    /// usage errors are never rerun).
+    #[arg(long, default_value_t = 3)]
+    pub max_retries: usize,
+    /// Print one final stdout line `TUZYGENT_RUN_SUMMARY {json}` with status,
+    /// exit code, duration and error.
+    #[arg(long)]
+    pub summary_json: bool,
+}
+
+impl Default for RunOptions {
+    fn default() -> Self {
+        Self {
+            single_step: false,
+            verify: Vec::new(),
+            readonly_paths: Vec::new(),
+            engines_config: None,
+            max_retries: 3,
+            summary_json: false,
+        }
+    }
+}
+
 #[derive(Subcommand, Debug, Clone)]
 pub enum Commands {
     /// Inspect task, memory, or workflow DAG details
@@ -352,11 +398,16 @@ pub enum Commands {
         /// Acknowledge that `--sandbox host` runs agent commands on this machine with no isolation.
         #[arg(long)]
         dangerously_allow_host: bool,
+        #[command(flatten)]
+        options: RunOptions,
     },
     /// List, inspect or test configured AI CLI engines
     Engines {
         #[arg(short, long, default_value = ".")]
         workspace: String,
+        /// Use the same engine config file as `run --engines-config`
+        #[arg(long)]
+        engines_config: Option<PathBuf>,
         #[arg(long)]
         test: Option<String>,
     },
@@ -629,6 +680,7 @@ mod tests {
                 timeout: None,
                 auto_approve: true,
                 dangerously_allow_host: false,
+                options: RunOptions::default(),
             },
         };
         assert!(empty_run.validate().is_err());
@@ -645,6 +697,7 @@ mod tests {
                 timeout: None,
                 auto_approve: true,
                 dangerously_allow_host: false,
+                options: RunOptions::default(),
             },
         };
         assert!(valid_run.validate().is_ok());

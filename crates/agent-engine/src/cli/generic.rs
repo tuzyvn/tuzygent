@@ -90,7 +90,7 @@ impl ComputeEngine for GenericCliEngine {
         let duration = start.elapsed().as_millis();
 
         let final_content = if status.success() || !stdout.is_empty() {
-            stdout
+            extract_json_result(self.output_parser.as_deref(), stdout)
         } else {
             format!("Error output:\n{}", stderr)
         };
@@ -108,5 +108,43 @@ impl ComputeEngine for GenericCliEngine {
 
     fn engine_kind(&self) -> EngineKind {
         EngineKind::Generic(self.name.clone())
+    }
+}
+
+/// With `output_parser = "json"`, return the `result` (or `content`) text of a
+/// single JSON object, as printed by `claude -p --output-format json`.
+/// Anything else is returned unchanged.
+fn extract_json_result(parser: Option<&str>, stdout: String) -> String {
+    if !matches!(parser, Some("json")) {
+        return stdout;
+    }
+    match serde_json::from_str::<serde_json::Value>(stdout.trim()) {
+        Ok(json) => json
+            .get("result")
+            .or_else(|| json.get("content"))
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned)
+            .unwrap_or(stdout),
+        Err(_) => stdout,
+    }
+}
+
+#[cfg(test)]
+mod output_parser_tests {
+    use super::extract_json_result;
+
+    #[test]
+    fn json_parser_extracts_result_text() {
+        let raw = r#"{"type":"result","result":"[{\"id\":\"ST-1\"}]"}"#.to_string();
+        assert_eq!(extract_json_result(Some("json"), raw), r#"[{"id":"ST-1"}]"#);
+    }
+
+    #[test]
+    fn other_parsers_and_plain_text_are_unchanged() {
+        assert_eq!(
+            extract_json_result(None, "{\"result\":\"x\"}".into()),
+            "{\"result\":\"x\"}"
+        );
+        assert_eq!(extract_json_result(Some("json"), "plain".into()), "plain");
     }
 }

@@ -57,6 +57,25 @@ impl EnginesConfig {
         config
     }
 
+    /// Built-in defaults, then the global OS config, then `config_path`.
+    ///
+    /// Workspace-local config files are **not** read, so an agent that writes a
+    /// `tuzygent.toml` into its workspace cannot change the engine of later runs.
+    /// Unlike workspace files, a missing or invalid `config_path` is an error.
+    pub fn load_with_file(config_path: &Path) -> Result<Self, String> {
+        let mut config = Self::load_hierarchical(None);
+        let content = std::fs::read_to_string(config_path)
+            .map_err(|error| format!("Cannot read engines config {:?}: {error}", config_path))?;
+        config
+            .merge_toml(&content)
+            .map_err(|error| format!("Invalid engines config {:?}: {error}", config_path))?;
+        info!(
+            "Loaded engine config from {:?} (workspace config ignored)",
+            config_path
+        );
+        Ok(config)
+    }
+
     /// Overlay only explicitly present keys. Empty arrays intentionally clear policy.
     pub fn merge_toml(&mut self, content: &str) -> Result<(), String> {
         fn overlay(base: &mut toml::Value, patch: toml::Value) {
@@ -128,5 +147,32 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&workspace);
         assert_eq!(config.defaults.engine, "workspace-engine");
+    }
+
+    #[test]
+    fn load_with_file_reads_given_file_and_rejects_missing_or_invalid() {
+        let dir = std::env::temp_dir().join(format!(
+            "tz-engines-file-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("engines.toml");
+        std::fs::write(
+            &file,
+            "[engines.claude-write]\nkind = \"claude_code\"\npermission_mode = \"acceptEdits\"\n",
+        )
+        .unwrap();
+        let config = super::EnginesConfig::load_with_file(&file).unwrap();
+        assert_eq!(
+            config.engines["claude-write"].permission_mode.as_deref(),
+            Some("acceptEdits")
+        );
+        assert!(super::EnginesConfig::load_with_file(&dir.join("missing.toml")).is_err());
+        std::fs::write(&file, "not = [valid").unwrap();
+        assert!(super::EnginesConfig::load_with_file(&file).is_err());
+        std::fs::remove_dir_all(dir).ok();
     }
 }

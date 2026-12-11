@@ -18,9 +18,9 @@ allowed_env_vars = [
     "AGY_BIN"
 ]
 mount_credentials = [
-    { source = "~/.codex/auth.json", target = "/root/.codex/auth.json", readonly = true },
-    { source = "~/.gemini", target = "/root/.gemini", readonly = true },
-    { source = "~/.claude", target = "/root/.claude", readonly = true }
+    { source = "~/.codex/auth.json", target = "/root/.codex/auth.json", readonly = true, engines = ["codex"] },
+    { source = "~/.gemini", target = "/root/.gemini", readonly = true, engines = ["antigravity"] },
+    { source = "~/.claude", target = "/root/.claude", readonly = true, engines = ["claude"] }
 ]
 
 [engines.antigravity]
