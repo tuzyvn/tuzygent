@@ -96,17 +96,20 @@ impl AutonomousOodaLoop {
             subtask_id = "",
             execution_phase = super::OODA_PHASE_ORIENT,
         );
-        let (memory, long_term_ctx) = match orient_context(&self.workspace_dir, &self.persona, task)
-            .instrument(orient_span)
-            .await
-        {
-            Ok(res) => res,
-            Err(err_msg) => {
-                self.handle_task_failure(task, &mut sandbox, &active_workdir, &err_msg)
-                    .await;
-                return Err(err_msg);
-            }
-        };
+        let hindsight_provider =
+            agent_memory::provider_for_engine_name(&self.engine.engine_kind().to_string());
+        let (memory, hindsight_client, long_term_ctx) =
+            match orient_context(&self.workspace_dir, &self.persona, task, hindsight_provider)
+                .instrument(orient_span)
+                .await
+            {
+                Ok(res) => res,
+                Err(err_msg) => {
+                    self.handle_task_failure(task, &mut sandbox, &active_workdir, &err_msg)
+                        .await;
+                    return Err(err_msg);
+                }
+            };
         let mut working_context = String::new();
         for step in task
             .subtasks
@@ -306,14 +309,9 @@ impl AutonomousOodaLoop {
         }
 
         // Record episode memory with factual verification indicator
-        let all_ok = !had_fatal_failure;
         record_episode_memory(
-            memory,
-            task.id.0.clone(),
-            task,
-            &working_context,
-            &all_verifications,
-            all_ok,
+            memory, hindsight_client, task.id.0.clone(), task,
+            &working_context, &all_verifications, !had_fatal_failure,
         )
         .await;
 

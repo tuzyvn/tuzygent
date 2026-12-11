@@ -59,6 +59,7 @@ impl ResilientUpdater {
         let target = temporary.path().join("target");
         self.build_release(&source, &target)?;
         self.install_candidate(&target.join("release/agent-ctl"), &destination, &latest)?;
+        self.sync_hindsight_tool(&source);
         Ok(UpdateStatus::Updated {
             from: current.to_string(),
             to: latest,

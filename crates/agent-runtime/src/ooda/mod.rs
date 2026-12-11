@@ -1,6 +1,7 @@
 mod context;
 mod decomposition;
 pub mod execution;
+mod hindsight;
 mod lifecycle;
 pub mod routing;
 

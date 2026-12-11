@@ -173,4 +173,43 @@ impl ResilientUpdater {
             Ok(())
         })
     }
+
+    /// Best-effort sync of `hindsight-embed` after updating `agent-ctl`.
+    /// Never fails the core binary update if `uv` or network is unavailable.
+    pub fn sync_hindsight_tool(&self, source: &Path) {
+        if std::env::var("TUZYGENT_SKIP_HINDSIGHT")
+            .ok()
+            .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
+        {
+            return;
+        }
+        let setup_script = source.join("examples/hindsight_setup.sh");
+        if setup_script.is_file() {
+            println!("Syncing hindsight-embed...");
+            match Command::new("bash")
+                .arg(&setup_script)
+                .arg("--upgrade")
+                .status()
+            {
+                Ok(status) if status.success() => {}
+                Ok(status) => {
+                    eprintln!("Warning: hindsight-embed sync exited with {status}; continuing.");
+                }
+                Err(err) => {
+                    eprintln!("Warning: failed to run hindsight-embed sync: {err}");
+                }
+            }
+            return;
+        }
+        if let Ok(status) = Command::new("uv")
+            .args(["tool", "upgrade", "hindsight-embed"])
+            .status()
+        {
+            if !status.success() {
+                let _ = Command::new("uv")
+                    .args(["tool", "install", "hindsight-embed"])
+                    .status();
+            }
+        }
+    }
 }

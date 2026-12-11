@@ -159,9 +159,25 @@ EOF
   echo "==> 4. Wrote StackPilot MCP config: $MCP_JSON"
 fi
 
+if [[ "${TUZYGENT_SKIP_HINDSIGHT:-0}" != "1" && -x "$ROOT_DIR/examples/hindsight_setup.sh" ]]; then
+  echo ""
+  echo "==> 5. Setting up Hindsight local memory (hindsight-embed)"
+  if command -v hindsight-embed >/dev/null 2>&1 || command -v uv >/dev/null 2>&1; then
+    if "$ROOT_DIR/examples/hindsight_setup.sh" --upgrade "$DEFAULT_ENGINE"; then
+      if [[ -f "$ROOT_DIR/examples/hindsight-mcp.json" ]]; then
+        cp "$ROOT_DIR/examples/hindsight-mcp.json" "$TUZYGENT_HOME/hindsight-mcp.json"
+      fi
+    else
+      echo "  Warning: Hindsight setup failed (check network/uv). Continuing core Tuzygent bootstrap." >&2
+    fi
+  else
+    echo "  Skipping Hindsight: neither 'hindsight-embed' nor 'uv' found (install uv to enable)."
+  fi
+fi
+
 if [[ -n "$AGENT_CTL_BIN" ]]; then
   echo ""
-  echo "==> 5. Verifying tuzygent engine & rig status"
+  echo "==> 6. Verifying tuzygent engine & rig status"
   "$AGENT_CTL_BIN" engines --workspace "$ROOT_DIR"
   "$AGENT_CTL_BIN" rig status
 fi
