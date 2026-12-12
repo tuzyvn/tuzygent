@@ -1,7 +1,5 @@
 use super::AutonomousOodaLoop;
-use crate::ooda::context::{
-    orient_context, prepare_sandbox_and_brief, publish_event, record_episode_memory,
-};
+use crate::ooda::context::{prepare_sandbox_and_brief, publish_event};
 use crate::ooda::execution::QueueExecutionOutcome;
 use crate::sandbox::SandboxEnvironment;
 use agent_domain::{Task, TaskResult, TaskStatus, VerificationResult};
@@ -96,12 +94,8 @@ impl AutonomousOodaLoop {
             subtask_id = "",
             execution_phase = super::OODA_PHASE_ORIENT,
         );
-        let engine_kind_str = self.engine.engine_kind().to_string();
         let (memory, hindsight_client, long_term_ctx) =
-            match orient_context(&self.workspace_dir, &self.persona, task, Some(&engine_kind_str))
-                .instrument(orient_span)
-                .await
-            {
+            match self.orient_phase(task).instrument(orient_span).await {
                 Ok(res) => res,
                 Err(err_msg) => {
                     self.handle_task_failure(task, &mut sandbox, &active_workdir, &err_msg)
@@ -164,7 +158,8 @@ impl AutonomousOodaLoop {
             let mut dynamic_subtasks = match planned {
                 Ok(subtasks) => subtasks,
                 Err(error) => {
-                    self.handle_task_failure(task, &mut sandbox, &active_workdir, &error).await;
+                    self.handle_task_failure(task, &mut sandbox, &active_workdir, &error)
+                        .await;
                     return Err(error);
                 }
             };
@@ -308,9 +303,13 @@ impl AutonomousOodaLoop {
         }
 
         // Record episode memory with factual verification indicator
-        record_episode_memory(
-            memory, hindsight_client, task.id.0.clone(), task,
-            &working_context, &all_verifications, !had_fatal_failure,
+        self.record_phase(
+            memory,
+            hindsight_client,
+            task,
+            &working_context,
+            &all_verifications,
+            !had_fatal_failure,
         )
         .await;
 

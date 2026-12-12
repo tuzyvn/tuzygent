@@ -14,6 +14,10 @@ pub struct RunTaskReq {
     pub agent_id: String,
     pub goal: String,
     pub engine: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
     pub sandbox: Option<String>,
     pub persona_path: Option<String>,
     /// Required when `sandbox` is `host` and the workspace config has not set
@@ -32,6 +36,8 @@ pub struct SubmitTaskReq {
     pub goal: String,
     pub priority: Option<String>,
     pub engine: Option<String>,
+    #[serde(default)]
+    pub model: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -47,14 +53,31 @@ pub async fn run_task_handler(
 ) -> impl IntoResponse {
     let ws_path = std::path::Path::new(&state.workspace);
     let config = EnginesConfig::load_hierarchical(Some(ws_path));
-    let engine_name = payload.engine.as_deref().unwrap_or(&config.defaults.engine);
 
-    let compute_engine = match agent_engine::configured_engine(&config, engine_name, None) {
-        Ok(engine) => engine,
+    let (persona_profile, persona_defaults) = match &payload.persona_path {
+        Some(path) => match PersonaLoader::load_with_defaults_from_dir(path).await {
+            Ok((profile, defaults)) => (Some(profile), defaults),
+            Err(error) => {
+                return (
+                    StatusCode::BAD_REQUEST,
+                    Json(serde_json::json!({"error": error.to_string()})),
+                )
+            }
+        },
+        None => (None, PersonaEngineDefaults::default()),
+    };
+
+    let selection = match resolve_engine_for_run(
+        &config,
+        payload.engine.as_deref(),
+        payload.model.as_deref(),
+        &persona_defaults,
+    ) {
+        Ok(selection) => selection,
         Err(error) => {
             return (
                 StatusCode::BAD_REQUEST,
-                Json(serde_json::json!({"error":error.to_string()})),
+                Json(serde_json::json!({"error": error.to_string()})),
             )
         }
     };
@@ -86,8 +109,8 @@ pub async fn run_task_handler(
         }
     };
 
-    let ooda = AutonomousOodaLoop::new(
-        compute_engine,
+    let mut ooda = AutonomousOodaLoop::new(
+        selection.engine,
         guardrails,
         scratchpad,
         durable,
@@ -98,19 +121,15 @@ pub async fn run_task_handler(
     .with_sandbox_config(sandbox_cfg)
     .with_bus(state.bus.clone());
 
-    let ooda = if let Some(path) = &payload.persona_path {
-        match PersonaLoader::load_from_dir(path).await {
-            Ok(profile) => ooda.with_persona(profile),
-            Err(error) => {
-                return (
-                    StatusCode::BAD_REQUEST,
-                    Json(serde_json::json!({"error":error.to_string()})),
-                )
-            }
-        }
-    } else {
-        ooda
-    };
+    if let Some(router) = selection.model_router {
+        ooda = ooda.with_model_router(router);
+    }
+    if let Some(profile) = persona_profile {
+        ooda = ooda.with_persona(profile);
+    }
+    if let Some(ref project_id) = payload.project_id {
+        ooda = ooda.with_project_id(project_id);
+    }
 
     match ooda.run_goal(&mut task).await {
         Ok(final_status) => (
@@ -120,7 +139,9 @@ pub async fn run_task_handler(
                 "task_id": task.id.to_string(),
                 "goal": payload.goal,
                 "agent_id": payload.agent_id,
-                "engine_used": engine_name,
+                "engine_used": selection.engine_name,
+                "model": selection.model,
+                "project_id": payload.project_id,
                 "subtasks_count": task.subtasks.len(),
             })),
         ),
@@ -141,9 +162,13 @@ pub async fn submit_task_handler(
 ) -> impl IntoResponse {
     let ws_path = std::path::Path::new(&state.workspace);
     let config = EnginesConfig::load_hierarchical(Some(ws_path));
-    let engine_name = payload.engine.as_deref().unwrap_or(&config.defaults.engine);
-    let engine = match agent_engine::configured_engine(&config, engine_name, None) {
-        Ok(engine) => engine,
+    let selection = match resolve_engine_for_run(
+        &config,
+        payload.engine.as_deref(),
+        payload.model.as_deref(),
+        &PersonaEngineDefaults::default(),
+    ) {
+        Ok(selection) => selection,
         Err(error) => {
             return (
                 StatusCode::BAD_REQUEST,
@@ -152,6 +177,8 @@ pub async fn submit_task_handler(
                 .into_response()
         }
     };
+    let engine_name = selection.engine_name.as_str();
+    let engine = selection.engine;
     let priority = match payload.priority.as_deref().unwrap_or("normal") {
         "low" => Priority::Low,
         "high" => Priority::High,

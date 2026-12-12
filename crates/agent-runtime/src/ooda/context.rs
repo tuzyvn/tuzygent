@@ -52,6 +52,8 @@ pub(crate) async fn orient_context(
     persona: &Option<AgentPersonaProfile>,
     task: &Task,
     engine_name: Option<&str>,
+    project_id: Option<&str>,
+    explicit_hindsight: Option<&agent_memory::HindsightConfig>,
 ) -> Result<
     (
         agent_memory::MemoryService,
@@ -65,7 +67,13 @@ pub(crate) async fn orient_context(
         .map(|p| p.identity.id.0.clone())
         .or_else(|| task.assigned_agent.as_ref().map(|a| a.0.clone()))
         .unwrap_or_else(|| "anonymous".into());
-    let hindsight_client = super::hindsight::build_client(workspace_dir, &persona_id, engine_name);
+    let hindsight_client = super::hindsight::build_client(
+        workspace_dir,
+        &persona_id,
+        engine_name,
+        project_id,
+        explicit_hindsight,
+    );
     orient_context_with_hindsight(workspace_dir, persona, task, hindsight_client).await
 }
 
@@ -274,6 +282,8 @@ mod tests {
                 .expect("temporary path should be valid UTF-8"),
             &None,
             &task,
+            None,
+            None,
             None,
         )
         .await

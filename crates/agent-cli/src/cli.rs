@@ -337,6 +337,9 @@ pub struct RunOptions {
     /// Override the configured model for this run (e.g. `gpt-6.2-sol`, `sonnet`, `gemini-4-neon-high`).
     #[arg(long, value_name = "MODEL")]
     pub model: Option<String>,
+    /// Explicit project identifier used to isolate Hindsight project/persona memory banks.
+    #[arg(long, value_name = "ID")]
+    pub project_id: Option<String>,
 }
 
 impl Default for RunOptions {
@@ -349,6 +352,7 @@ impl Default for RunOptions {
             max_retries: 3,
             summary_json: false,
             model: None,
+            project_id: None,
         }
     }
 }

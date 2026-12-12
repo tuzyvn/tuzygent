@@ -1,7 +1,17 @@
 use agent_core::prelude::*;
-use axum::{extract::State, response::IntoResponse, Json};
+use axum::{
+    extract::{Query, State},
+    response::IntoResponse,
+    Json,
+};
+use serde::Deserialize;
 
 use crate::state::AppState;
+
+#[derive(Debug, Deserialize)]
+pub struct ModelsQuery {
+    pub engine: Option<String>,
+}
 
 pub async fn list_engines_handler(State(state): State<AppState>) -> impl IntoResponse {
     let ws_path = std::path::Path::new(&state.workspace);
@@ -18,5 +28,17 @@ pub async fn list_engines_handler(State(state): State<AppState>) -> impl IntoRes
             "allowed_env_vars": config.security.allowed_env_vars,
             "mount_credentials": config.security.mount_credentials,
         }
+    }))
+}
+
+pub async fn list_models_handler(
+    State(state): State<AppState>,
+    Query(query): Query<ModelsQuery>,
+) -> impl IntoResponse {
+    let ws_path = std::path::Path::new(&state.workspace);
+    let config = EnginesConfig::load_hierarchical(Some(ws_path));
+    let reports = discover_models(&config, query.engine.as_deref()).await;
+    Json(serde_json::json!({
+        "engines": reports,
     }))
 }

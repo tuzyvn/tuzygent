@@ -139,3 +139,62 @@ async fn test_metrics_endpoint_failure_reproduction() {
         "body must include agent_remediations_total metric"
     );
 }
+
+#[tokio::test]
+async fn test_models_and_workflows_endpoints() {
+    let app = create_test_server_app(None);
+
+    // 1. GET /api/v1/models requires auth and returns engine reports
+    let req = Request::builder()
+        .method("GET")
+        .uri("/api/v1/models?engine=fast_echo")
+        .header("authorization", "Bearer test-token")
+        .body(Body::empty())
+        .expect("valid request");
+    let resp = app.clone().oneshot(req).await.expect("response");
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(resp.into_body(), 32768)
+        .await
+        .expect("read body");
+    let json: serde_json::Value = serde_json::from_slice(&body).expect("json");
+    assert!(json["engines"].is_array());
+
+    // 2. POST /api/v1/workflows/run dry_run + execute triggerNode
+    let payload = serde_json::json!({
+        "dry_run": false,
+        "trigger_payload": {"project": "alpha"},
+        "workflow": {
+            "id": "wf-smoke",
+            "name": "Smoke",
+            "nodes": [
+                {"id": "trigger", "type": "triggerNode", "data": {"label": "Start"}}
+            ],
+            "edges": []
+        }
+    });
+    let wf_req = Request::builder()
+        .method("POST")
+        .uri("/api/v1/workflows/run")
+        .header("authorization", "Bearer test-token")
+        .header("content-type", "application/json")
+        .body(Body::from(payload.to_string()))
+        .expect("valid request");
+    let wf_resp = app.clone().oneshot(wf_req).await.expect("response");
+    assert_eq!(wf_resp.status(), StatusCode::OK);
+    let wf_body = axum::body::to_bytes(wf_resp.into_body(), 32768)
+        .await
+        .expect("read body");
+    let wf_json: serde_json::Value = serde_json::from_slice(&wf_body).expect("json");
+    assert_eq!(wf_json["report"]["workflow_id"], "wf-smoke");
+
+    // 3. Missing payload returns 400 Bad Request
+    let bad_req = Request::builder()
+        .method("POST")
+        .uri("/api/v1/workflows/run")
+        .header("authorization", "Bearer test-token")
+        .header("content-type", "application/json")
+        .body(Body::from("{}"))
+        .expect("valid request");
+    let bad_resp = app.oneshot(bad_req).await.expect("response");
+    assert_eq!(bad_resp.status(), StatusCode::BAD_REQUEST);
+}

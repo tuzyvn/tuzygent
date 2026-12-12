@@ -15,6 +15,10 @@ tagged release.
 
 ### Added
 
+- Core-first parity across `agent-core`, `agent-runtime`, `agent-server`, and `agent-cli`:
+  - Re-exported `configured_engine`, `discover_models`, `EngineModelsReport`, `ModelInfo`, `PersonaEngineDefaults`, `HindsightClient`, `HindsightConfig`, `HindsightBanks`, `HindsightRecallItem`, `MemoryScope`, `TieredRecallResult`, `provider_for_engine_name`, `ModelRouter`, `EngineSelection`, `resolve_engine_and_model`, and `resolve_engine_for_run` in `agent_core::prelude` (with `WorkflowDefinition`, `WorkflowOrchestrator`, and `OrchestratedSynthesisConfig`).
+  - Added per-run `HindsightConfig::with_project_id` / `from_env_for_run` and `AutonomousOodaLoop::with_project_id` / `.with_hindsight_config` so embedded multi-project callers can isolate Hindsight banks concurrently in one process without mutating process env vars.
+  - Added `GET /api/v1/models`, `POST /api/v1/workflows/run`, and `model` / `project_id` + `PersonaEngineDefaults` resolution on `agent-server` (`POST /api/v1/tasks/run` & `POST /api/v1/tasks`), plus `--project-id` on `agent-ctl run`.
 - CLI model selection, persona engine/model defaults, and live model discovery:
   - `agent-ctl run --model MODEL` overrides the model for the run (propagated into `ModelRouter` and `configured_engine`, and reported in `TUZYGENT_RUN_SUMMARY`), with priority `--engine`/`--model` > persona defaults (`engine`/`model` or `default_engine`/`default_model` in `profile.yaml`, `profile.json`, or `- **Engine**:`/`- **Model**:` in `IDENTITY.md`) > workspace `engines.toml`.
   - `agent_engine::discover_models` and `agent-ctl models [--engine ...] [--json]` (plus `agent-ctl engines --models` and `agent-ctl engines --test <engine> --model <model>`) load configured and supported models from `agy models`, `~/.codex/config.toml` + `models_cache.json`, Claude CLI aliases/settings, `ollama list`, and OpenAI-compatible `GET /models`.

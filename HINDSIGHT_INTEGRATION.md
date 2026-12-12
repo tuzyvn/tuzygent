@@ -32,8 +32,8 @@ Khi dùng Tuzygent làm nhân tác tử cho hệ thống nhiều dự án và nh
 | **`Persona`** (Riêng persona) | `<project_bank>--persona-<persona_id>` | **Chỉ đúng `persona_id` trong đúng project** | Ghi mọi episode (thành công hoặc thất bại) của persona đó |
 
 ### Cách sinh `project_key`
-1. Nếu có biến môi trường `HINDSIGHT_PROJECT_ID` (ví dụ hệ thống quản lý dự án truyền ID dự án vào), Tuzygent chuẩn hóa ID đó làm `project_key`.
-2. Nếu không, Tuzygent `canonicalize(workspace)` rồi tạo `<tên-thư-mục>-<8-ký-tự-SHA256-path>`, nên chạy `--workspace .` hay hai dự án trùng tên thư mục ở hai vị trí khác nhau vẫn tách bank hoàn toàn.
+1. Nếu App nhúng truyền trực tiếp qua `AutonomousOodaLoop::with_project_id(id)` / `HindsightConfig::with_project_id(id, persona)` hoặc HTTP `POST /api/v1/tasks/run` (`"project_id": "..."`) hoặc CLI `--project-id <id>`, Tuzygent cô lập từng dự án ngay trong cùng process mà không đụng biến môi trường toàn cục.
+2. Nếu không, kiểm tra biến môi trường `HINDSIGHT_PROJECT_ID`; nếu vẫn trống thì `canonicalize(workspace)` rồi tạo `<tên-thư-mục>-<8-ký-tự-SHA256-path>`, nên chạy `--workspace .` hay hai dự án trùng tên thư mục ở hai vị trí khác nhau vẫn tách bank hoàn toàn.
 
 ---
 

@@ -54,6 +54,7 @@ pub fn build_app(state: AppState, auth: AuthState) -> Router {
 
     let api = Router::new()
         .route("/api/v1/engines", get(list_engines_handler))
+        .route("/api/v1/models", get(list_models_handler))
         .route(
             "/api/v1/agents",
             get(list_agents_handler).post(create_agent_handler),
@@ -67,6 +68,7 @@ pub fn build_app(state: AppState, auth: AuthState) -> Router {
         .route("/api/v1/tasks/{id}/cancel", post(cancel_task_handler))
         .route("/api/v1/tasks/{id}/approve", post(approve_task_handler))
         .route("/api/v1/tasks/{id}/review", post(review_task_handler))
+        .route("/api/v1/workflows/run", post(run_workflow_handler))
         .route("/api/v1/events", get(events_sse_handler))
         .route("/api/v1/task-events", get(list_task_events_handler))
         .route("/api/v1/ws", get(ws_handler))

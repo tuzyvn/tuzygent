@@ -6,6 +6,8 @@ fn run_task_req_serde_shape_and_compatible_values() {
         agent_id: "agent-1".into(),
         goal: "ship feature".into(),
         engine: None,
+        model: None,
+        project_id: None,
         sandbox: None,
         persona_path: None,
         allow_host: false,

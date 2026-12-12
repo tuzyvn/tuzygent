@@ -242,9 +242,11 @@ curl -fsS http://127.0.0.1:8080/api/v1/tasks/run \
 | :--- | :--- | :--- |
 | `agent_id` | có | Nhãn gắn trên task |
 | `goal` | có | Mục tiêu |
-| `engine` | không | Mặc định `defaults.engine` |
+| `engine` | không | Mặc định `persona` rồi `defaults.engine` |
+| `model` | không | Ghi đè model chạy cho phiên này (vd `gpt-6.2-sol`) |
+| `project_id` | không | ID dự án tách bank Hindsight `Project` / `Persona` độc lập theo từng request |
 | `sandbox` | không | `bubblewrap`, `docker`, `host` |
-| `persona_path` | không | Thư mục persona trên máy daemon |
+| `persona_path` | không | Thư mục persona trên máy daemon (hỗ trợ `engine`/`model` mặc định) |
 | `allow_host` | không | `true` để chấp nhận `host` khi workspace chưa bật |
 
 Phản hồi `200`:
@@ -320,6 +322,11 @@ while True:
 ```
 
 `GET /health`, `GET /metrics` và `GET /dashboard` (trang chỉ đọc) không cần token.
+
+### 4.5. Danh sách Model & Chạy Workflow DAG
+
+- `GET /api/v1/models` (tùy chọn `?engine=codex`): trả danh sách model cấu hình và model dò được (`discover_models`).
+- `POST /api/v1/workflows/run`: nhận `workflow` (`WorkflowDefinition`) hoặc `synthesis` (`OrchestratedSynthesisConfig`), cùng `trigger_payload`, `max_parallelism`, và `dry_run: true|false`. Trả `400` nếu đồ thị DAG hoặc schema kiểm tra thất bại.
 
 ---
 

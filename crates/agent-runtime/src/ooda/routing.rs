@@ -1,5 +1,88 @@
 use agent_engine::{config::EnginesConfig, ComputeEngine, EngineError};
+use agent_memory::PersonaEngineDefaults;
 use std::sync::Arc;
+
+/// Resolved engine instance, active alias/model, and optional `ModelRouter`.
+pub struct EngineSelection {
+    pub engine_name: String,
+    pub model: Option<String>,
+    pub pinned_engine: bool,
+    pub engine: Arc<dyn ComputeEngine>,
+    pub model_router: Option<ModelRouter>,
+}
+
+/// Resolves `(engine_name, model_override, pinned_engine)` using priority:
+/// explicit request > persona defaults > workspace `[defaults]`.
+pub fn resolve_engine_and_model(
+    requested_engine: Option<&str>,
+    requested_model: Option<&str>,
+    persona_defaults: &PersonaEngineDefaults,
+    config: &EnginesConfig,
+) -> (String, Option<String>, bool) {
+    let trimmed_engine = requested_engine.map(str::trim).filter(|s| !s.is_empty());
+    let (engine_name, pinned) = if let Some(eng) = trimmed_engine {
+        (eng.to_string(), true)
+    } else if let Some(ref p_eng) = persona_defaults.engine {
+        (p_eng.clone(), true)
+    } else {
+        (config.defaults.engine.clone(), false)
+    };
+    let model = requested_model
+        .map(str::trim)
+        .filter(|m| !m.is_empty())
+        .map(ToString::to_string)
+        .or_else(|| persona_defaults.model.clone());
+    (engine_name, model, pinned)
+}
+
+/// Builds the selected `ComputeEngine` (and `ModelRouter` when `model_routing.enabled`)
+/// shared by `agent-core`, `agent-server`, and `agent-cli`.
+pub fn resolve_engine_for_run(
+    config: &EnginesConfig,
+    requested_engine: Option<&str>,
+    requested_model: Option<&str>,
+    persona_defaults: &PersonaEngineDefaults,
+) -> Result<EngineSelection, EngineError> {
+    let (engine_name, model_override, pinned_engine) =
+        resolve_engine_and_model(requested_engine, requested_model, persona_defaults, config);
+
+    let model_router = if config.model_routing.enabled {
+        Some(
+            ModelRouter::new(
+                config.clone(),
+                if pinned_engine {
+                    Some(engine_name.clone())
+                } else {
+                    None
+                },
+            )
+            .with_model_override(model_override.clone()),
+        )
+    } else {
+        None
+    };
+
+    let engine = if let Some(router) = &model_router {
+        router.select("planner", false)?
+    } else {
+        agent_engine::configured_engine(config, &engine_name, model_override.as_deref())?
+    };
+
+    let model = model_override.or_else(|| {
+        config
+            .engines
+            .get(&engine_name)
+            .and_then(|e| e.model.clone())
+    });
+
+    Ok(EngineSelection {
+        engine_name,
+        model,
+        pinned_engine,
+        engine,
+        model_router,
+    })
+}
 
 #[derive(Clone)]
 pub struct ModelRouter {

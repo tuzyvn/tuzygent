@@ -39,6 +39,20 @@ impl HindsightBanks {
             Some(explicit) => sanitize_identifier(&explicit, "tuzygent-default"),
             None => format!("proj-{}", resolve_project_key(workspace)),
         };
+        Self::from_project_bank(project, persona_id)
+    }
+
+    /// Derives isolated `Shared`, `Project`, and `Persona` bank IDs from an explicit `project_id`
+    /// without reading process-wide `HINDSIGHT_PROJECT_ID` (safe for multi-project concurrent servers).
+    pub fn for_project_and_persona(project_id: &str, persona_id: &str) -> Self {
+        let project = format!(
+            "proj-{}",
+            sanitize_identifier(project_id, "tuzygent-default")
+        );
+        Self::from_project_bank(project, persona_id)
+    }
+
+    fn from_project_bank(project: String, persona_id: &str) -> Self {
         let persona_slug = sanitize_identifier(persona_id, "anonymous");
         let persona = format!("{project}--persona-{persona_slug}");
         let shared = match non_empty_env("HINDSIGHT_SHARED_BANK_ID") {
@@ -106,6 +120,12 @@ impl HindsightConfig {
         self
     }
 
+    /// Scopes banks directly to `project_id` and `persona_id` without mutating process env vars.
+    pub fn with_project_id(self, project_id: &str, persona_id: &str) -> Self {
+        let banks = HindsightBanks::for_project_and_persona(project_id, persona_id);
+        self.with_banks(banks)
+    }
+
     /// Resolves configuration from environment variables, workspace path, and optional persona.
     ///
     /// Returns `None` unless `TUZYGENT_HINDSIGHT` is truthy or `HINDSIGHT_API_URL` is set
@@ -128,6 +148,24 @@ impl HindsightConfig {
     /// (used by OODA when running under `EngineKind::Mock` so tests stay isolated).
     pub fn from_env_for_context_with_auto(
         workspace: &Path,
+        persona_id: Option<&str>,
+        engine_provider: Option<&str>,
+        allow_auto_profile: bool,
+    ) -> Option<Self> {
+        Self::from_env_for_run(
+            workspace,
+            None,
+            persona_id,
+            engine_provider,
+            allow_auto_profile,
+        )
+    }
+
+    /// Resolves configuration with explicit per-run `project_id` and `persona_id` overrides
+    /// without reading or mutating global `HINDSIGHT_PROJECT_ID` when `project_id` is supplied.
+    pub fn from_env_for_run(
+        workspace: &Path,
+        project_id: Option<&str>,
         persona_id: Option<&str>,
         engine_provider: Option<&str>,
         allow_auto_profile: bool,
@@ -177,7 +215,10 @@ impl HindsightConfig {
             .or_else(|| non_empty_env("HINDSIGHT_PERSONA_ID"))
             .unwrap_or_else(|| "anonymous".to_string());
 
-        let banks = HindsightBanks::for_workspace_and_persona(workspace, &resolved_persona);
+        let banks = match project_id.map(str::trim).filter(|s| !s.is_empty()) {
+            Some(pid) => HindsightBanks::for_project_and_persona(pid, &resolved_persona),
+            None => HindsightBanks::for_workspace_and_persona(workspace, &resolved_persona),
+        };
         let bank_id = banks.project.clone();
 
         let llm_provider = non_empty_env("HINDSIGHT_API_LLM_PROVIDER")

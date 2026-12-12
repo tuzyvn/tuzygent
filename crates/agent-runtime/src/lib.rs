@@ -54,9 +54,10 @@ pub use mcp_gateway::{
     MCP_ERR_SERVER_UNAVAILABLE, MCP_ERR_STALE_REF,
 };
 pub use ooda::{
-    AutonomousOodaLoop, GoalDecomposer, QueueExecutionOutcome, SubtaskExecutor,
-    MAX_SUBTASK_RETRIES, MAX_TOTAL_REMEDIATIONS, OODA_PHASE_ACT, OODA_PHASE_DECIDE,
-    OODA_PHASE_OBSERVE, OODA_PHASE_ORIENT, OODA_PHASE_REMEDIATE,
+    resolve_engine_and_model, resolve_engine_for_run, AutonomousOodaLoop, EngineSelection,
+    GoalDecomposer, ModelRouter, QueueExecutionOutcome, SubtaskExecutor, MAX_SUBTASK_RETRIES,
+    MAX_TOTAL_REMEDIATIONS, OODA_PHASE_ACT, OODA_PHASE_DECIDE, OODA_PHASE_OBSERVE,
+    OODA_PHASE_ORIENT, OODA_PHASE_REMEDIATE,
 };
 pub use operator::{
     CoordinateBotsRequest, CoordinationBatchResult, CoordinationContext, CoordinationReplyMode,

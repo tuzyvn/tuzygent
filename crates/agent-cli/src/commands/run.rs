@@ -291,43 +291,15 @@ pub async fn execute(args: RunArgs) -> Result<RunOutcome, RunFailure> {
         }
     }
 
-    let (engine_name, effective_model, explicit_or_persona_engine) = resolve_engine_and_model(
-        &engine,
+    let selection = agent_runtime::resolve_engine_for_run(
+        &config,
+        (!engine.trim().is_empty()).then_some(engine.as_str()),
         options.model.as_deref(),
         &persona_defaults,
-        &config,
-    );
-
-    let model_router = if config.model_routing.enabled {
-        Some(
-            agent_runtime::ooda::routing::ModelRouter::new(
-                config.clone(),
-                if explicit_or_persona_engine {
-                    Some(engine_name.clone())
-                } else {
-                    None
-                },
-            )
-            .with_model_override(effective_model.clone()),
-        )
-    } else {
-        None
-    };
-    let compute_engine = if let Some(router) = &model_router {
-        router
-            .select("planner", false)
-            .map_err(|e| RunFailure::usage(e.to_string()))?
-    } else {
-        agent_engine::configured_engine(&config, &engine_name, effective_model.as_deref())
-            .map_err(|e| RunFailure::usage(e.to_string()))?
-    };
-    let engine_label = compute_engine.engine_kind().to_string();
-    let reported_model = effective_model.clone().or_else(|| {
-        config
-            .engines
-            .get(&engine_name)
-            .and_then(|e| e.model.clone())
-    });
+    )
+    .map_err(|e| RunFailure::usage(e.to_string()))?;
+    let engine_label = selection.engine.engine_kind().to_string();
+    let reported_model = selection.model.clone();
     if let Some(ref model) = reported_model {
         println!("⚡ Using engine: {engine_label} (model: {model})");
     } else {
@@ -408,19 +380,25 @@ pub async fn execute(args: RunArgs) -> Result<RunOutcome, RunFailure> {
     });
 
     let timeout_secs = timeout.unwrap_or(config.defaults.timeout_seconds);
-    let ooda = AutonomousOodaLoop::new(compute_engine, guardrail, scratchpad, durable, &workspace)
-        .with_timeout_seconds(timeout_secs)
-        .with_max_parallel_subtasks(config.defaults.max_parallel_subtasks)
-        .with_sandbox_config(sandbox_cfg)
-        .with_bus(cli_bus)
-        .with_auto_approve(auto_approve);
-    let ooda = if let Some(router) = model_router {
+    let ooda =
+        AutonomousOodaLoop::new(selection.engine, guardrail, scratchpad, durable, &workspace)
+            .with_timeout_seconds(timeout_secs)
+            .with_max_parallel_subtasks(config.defaults.max_parallel_subtasks)
+            .with_sandbox_config(sandbox_cfg)
+            .with_bus(cli_bus)
+            .with_auto_approve(auto_approve);
+    let ooda = if let Some(router) = selection.model_router {
         ooda.with_model_router(router)
     } else {
         ooda
     };
     let ooda = if let Some(profile) = profile {
         ooda.with_persona(profile)
+    } else {
+        ooda
+    };
+    let ooda = if let Some(ref project_id) = options.project_id {
+        ooda.with_project_id(project_id)
     } else {
         ooda
     };
@@ -496,28 +474,6 @@ pub async fn execute(args: RunArgs) -> Result<RunOutcome, RunFailure> {
             redact(&format!("Mission did not complete: {other:?}")),
         )),
     }
-}
-
-fn resolve_engine_and_model(
-    cli_engine: &str,
-    cli_model: Option<&str>,
-    persona_defaults: &PersonaEngineDefaults,
-    config: &EnginesConfig,
-) -> (String, Option<String>, bool) {
-    let trimmed_engine = cli_engine.trim();
-    let (engine_name, pinned) = if !trimmed_engine.is_empty() {
-        (trimmed_engine.to_string(), true)
-    } else if let Some(ref p_eng) = persona_defaults.engine {
-        (p_eng.clone(), true)
-    } else {
-        (config.defaults.engine.clone(), false)
-    };
-    let model = cli_model
-        .map(str::trim)
-        .filter(|m| !m.is_empty())
-        .map(ToString::to_string)
-        .or_else(|| persona_defaults.model.clone());
-    (engine_name, model, pinned)
 }
 
 #[cfg(test)]
@@ -618,20 +574,26 @@ mod tests {
         };
 
         // 1. Persona provides engine + model when CLI flags omitted
-        let (eng, mdl, pinned) = resolve_engine_and_model("", None, &persona, &cfg);
+        let (eng, mdl, pinned) =
+            agent_runtime::resolve_engine_and_model(None, None, &persona, &cfg);
         assert_eq!(eng, "codex");
         assert_eq!(mdl.as_deref(), Some("gpt-6.2-sol"));
         assert!(pinned);
 
         // 2. CLI --engine and --model override persona defaults
-        let (eng, mdl, pinned) = resolve_engine_and_model("claude", Some("opus"), &persona, &cfg);
+        let (eng, mdl, pinned) =
+            agent_runtime::resolve_engine_and_model(Some("claude"), Some("opus"), &persona, &cfg);
         assert_eq!(eng, "claude");
         assert_eq!(mdl.as_deref(), Some("opus"));
         assert!(pinned);
 
         // 3. No persona defaults falls back to config default engine
-        let (eng, mdl, pinned) =
-            resolve_engine_and_model("", None, &PersonaEngineDefaults::default(), &cfg);
+        let (eng, mdl, pinned) = agent_runtime::resolve_engine_and_model(
+            None,
+            None,
+            &PersonaEngineDefaults::default(),
+            &cfg,
+        );
         assert_eq!(eng, "antigravity");
         assert_eq!(mdl, None);
         assert!(!pinned);

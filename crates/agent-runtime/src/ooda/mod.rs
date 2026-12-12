@@ -9,6 +9,7 @@ pub use decomposition::GoalDecomposer;
 pub use execution::{
     QueueExecutionOutcome, SubtaskExecutor, MAX_SUBTASK_RETRIES, MAX_TOTAL_REMEDIATIONS,
 };
+pub use routing::{resolve_engine_and_model, resolve_engine_for_run, EngineSelection, ModelRouter};
 
 pub const OODA_PHASE_OBSERVE: &str = "Observe";
 pub const OODA_PHASE_ORIENT: &str = "Orient";
@@ -57,6 +58,8 @@ pub struct AutonomousOodaLoop {
     pub(crate) backoff_policy: Option<agent_engine::BackoffPolicy>,
     pub(crate) context_budget: Option<crate::ooda::execution::runner::step::ContextBudget>,
     pub(crate) max_parallel_subtasks: Option<usize>,
+    pub(crate) project_id: Option<String>,
+    pub(crate) hindsight_config: Option<agent_memory::HindsightConfig>,
 }
 
 impl AutonomousOodaLoop {
@@ -85,7 +88,22 @@ impl AutonomousOodaLoop {
             backoff_policy: None,
             context_budget: None,
             max_parallel_subtasks: None,
+            project_id: None,
+            hindsight_config: None,
         }
+    }
+
+    /// Scopes Hindsight project/persona memory banks explicitly without touching global env vars.
+    pub fn with_project_id(mut self, project_id: impl Into<String>) -> Self {
+        let trimmed = project_id.into().trim().to_string();
+        self.project_id = (!trimmed.is_empty()).then_some(trimmed);
+        self
+    }
+
+    /// Provides an explicit `HindsightConfig` for embedded multi-tenant callers.
+    pub fn with_hindsight_config(mut self, config: agent_memory::HindsightConfig) -> Self {
+        self.hindsight_config = Some(config);
+        self
     }
 
     /// Cap concurrent engine calls for independent subtasks (default 4, `1` = sequential).

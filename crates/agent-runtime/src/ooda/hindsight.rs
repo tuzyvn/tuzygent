@@ -1,22 +1,66 @@
 use std::path::Path;
 
 use agent_domain::{wrap_with_provenance, ProvenanceAuthority, Task, VerificationResult};
-use agent_memory::{HindsightClient, HindsightConfig, MemoryScope};
+use agent_memory::{HindsightClient, HindsightConfig, MemoryScope, MemoryService};
+
+impl super::AutonomousOodaLoop {
+    pub(crate) async fn orient_phase(
+        &self,
+        task: &Task,
+    ) -> Result<(MemoryService, Option<HindsightClient>, String), String> {
+        let engine_kind_str = self.engine.engine_kind().to_string();
+        super::context::orient_context(
+            &self.workspace_dir,
+            &self.persona,
+            task,
+            Some(&engine_kind_str),
+            self.project_id.as_deref(),
+            self.hindsight_config.as_ref(),
+        )
+        .await
+    }
+
+    pub(crate) async fn record_phase(
+        &self,
+        memory: MemoryService,
+        hindsight: Option<HindsightClient>,
+        task: &Task,
+        working_context: &str,
+        verifications: &[VerificationResult],
+        all_passed: bool,
+    ) {
+        super::context::record_episode_memory(
+            memory,
+            hindsight,
+            task.id.0.clone(),
+            task,
+            working_context,
+            verifications,
+            all_passed,
+        )
+        .await;
+    }
+}
 
 pub(crate) fn build_client(
     workspace_dir: &str,
     persona_id: &str,
     engine_name: Option<&str>,
+    project_id: Option<&str>,
+    explicit_config: Option<&HindsightConfig>,
 ) -> Option<HindsightClient> {
-    let allow_auto_profile = !engine_name.is_some_and(|n| n.eq_ignore_ascii_case("mock"));
-    let hindsight_provider = engine_name.and_then(agent_memory::provider_for_engine_name);
-    HindsightConfig::from_env_for_context_with_auto(
-        Path::new(workspace_dir),
-        Some(persona_id),
-        hindsight_provider,
-        allow_auto_profile,
-    )
-    .and_then(|cfg| match HindsightClient::new(cfg) {
+    let resolved_cfg = explicit_config.cloned().or_else(|| {
+        let allow_auto_profile = !engine_name.is_some_and(|n| n.eq_ignore_ascii_case("mock"));
+        let hindsight_provider = engine_name.and_then(agent_memory::provider_for_engine_name);
+        HindsightConfig::from_env_for_run(
+            Path::new(workspace_dir),
+            project_id,
+            Some(persona_id),
+            hindsight_provider,
+            allow_auto_profile,
+        )
+    });
+    resolved_cfg.and_then(|cfg| match HindsightClient::new(cfg) {
         Ok(client) => Some(client),
         Err(err) => {
             tracing::warn!("Failed to initialize Hindsight client: {}", err);
