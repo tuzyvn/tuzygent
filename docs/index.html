@@ -1,0 +1,1041 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tuzygent — Tài liệu Kiến trúc &amp; Tích hợp Core</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-alt: #f1f5f9;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --text-soft: #64748b;
+      --accent: #4338ca;
+      --accent-soft: #eef2ff;
+      --accent-border: #c7d2fe;
+      --emerald: #047857;
+      --emerald-soft: #ecfdf5;
+      --amber: #b45309;
+      --amber-soft: #fffbeb;
+      --code-bg: #f1f5f9;
+      --code-text: #0f172a;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.06);
+      --radius: 10px;
+      --sidebar-w: 276px;
+      --header-h: 60px;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      font-size: 15px;
+    }
+
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    /* Top Header */
+    .topbar {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      height: var(--header-h);
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 24px;
+      z-index: 40;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 16px;
+      color: var(--text);
+    }
+    .brand-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px; height: 28px;
+      border-radius: 7px;
+      background: var(--accent);
+      color: #fff;
+      font-weight: 800;
+      font-size: 14px;
+    }
+    .version-pill {
+      font-size: 12px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid var(--accent-border);
+    }
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .search-box {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    .search-box input {
+      width: 260px;
+      padding: 7px 34px 7px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text);
+      font-size: 13.5px;
+      outline: none;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .search-box input:focus {
+      border-color: var(--accent);
+      background: var(--surface);
+    }
+    .search-kbd {
+      position: absolute;
+      right: 9px;
+      font-size: 11px;
+      color: var(--text-soft);
+      border: 1px solid var(--border-strong);
+      border-radius: 4px;
+      padding: 0 5px;
+      background: var(--surface);
+      pointer-events: none;
+    }
+    .menu-btn {
+      display: none;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      border-radius: 7px;
+      padding: 6px 10px;
+      cursor: pointer;
+      font-size: 14px;
+    }
+
+    /* Layout */
+    .layout {
+      display: flex;
+      padding-top: var(--header-h);
+      min-height: 100vh;
+    }
+    .sidebar {
+      position: fixed;
+      top: var(--header-h);
+      left: 0;
+      bottom: 0;
+      width: var(--sidebar-w);
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      padding: 20px 14px 32px;
+      overflow-y: auto;
+      z-index: 30;
+    }
+    .nav-group { margin-bottom: 18px; }
+    .nav-group-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-soft);
+      padding: 4px 10px;
+      margin-bottom: 4px;
+    }
+    .nav-link {
+      display: block;
+      padding: 6px 10px;
+      border-radius: 7px;
+      color: var(--text-muted);
+      font-size: 13.5px;
+      font-weight: 500;
+      transition: background 0.12s, color 0.12s;
+    }
+    .nav-link:hover {
+      background: var(--surface-alt);
+      color: var(--text);
+      text-decoration: none;
+    }
+    .nav-link.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .nav-link.hidden { display: none; }
+
+    .main {
+      margin-left: var(--sidebar-w);
+      flex: 1;
+      padding: 36px 40px 80px;
+      max-width: 1040px;
+    }
+
+    /* Hero */
+    .hero {
+      background: linear-gradient(135deg, #ffffff 0%, #eef2ff 100%);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 30px 32px;
+      box-shadow: var(--shadow-sm);
+      margin-bottom: 32px;
+    }
+    .hero h1 {
+      margin: 0 0 10px;
+      font-size: 30px;
+      line-height: 1.25;
+      letter-spacing: -0.02em;
+    }
+    .hero p {
+      margin: 0 0 18px;
+      color: var(--text-muted);
+      font-size: 16px;
+      max-width: 72ch;
+    }
+    .badge-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .chip {
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+    }
+
+    /* Sections */
+    section {
+      margin-bottom: 42px;
+      scroll-margin-top: calc(var(--header-h) + 20px);
+    }
+    section h2 {
+      font-size: 22px;
+      margin: 0 0 12px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+      letter-spacing: -0.01em;
+    }
+    section h3 {
+      font-size: 16.5px;
+      margin: 22px 0 8px;
+      color: var(--text);
+    }
+    p { margin: 0 0 12px; }
+    ul, ol { margin: 0 0 14px; padding-left: 22px; }
+    li { margin-bottom: 6px; }
+
+    /* Cards & Grids */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      margin: 14px 0 18px;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+      margin: 14px 0 18px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      box-shadow: var(--shadow-sm);
+    }
+    .card-title {
+      font-weight: 700;
+      font-size: 14.5px;
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .card p { font-size: 13.5px; color: var(--text-muted); margin: 0; }
+
+    /* Callouts */
+    .callout {
+      border-radius: var(--radius);
+      padding: 13px 16px;
+      margin: 14px 0 18px;
+      border: 1px solid;
+      font-size: 14px;
+    }
+    .callout-info {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: #1e1b4b;
+    }
+    .callout-ok {
+      background: var(--emerald-soft);
+      border-color: #a7f3d0;
+      color: #064e3b;
+    }
+    .callout-warn {
+      background: var(--amber-soft);
+      border-color: #fde68a;
+      color: #78350f;
+    }
+    .callout strong { display: block; margin-bottom: 4px; }
+
+    /* Tables */
+    .table-wrap {
+      overflow-x: auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin: 12px 0 18px;
+      box-shadow: var(--shadow-sm);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+    }
+    th, td {
+      text-align: left;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th {
+      background: var(--surface-alt);
+      font-weight: 700;
+      color: var(--text);
+      font-size: 12.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    tr:last-child td { border-bottom: none; }
+
+    /* Code */
+    code {
+      font-family: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.88em;
+      background: var(--code-bg);
+      color: var(--code-text);
+      padding: 2px 6px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+    }
+    .code-block {
+      position: relative;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin: 12px 0 18px;
+      overflow: hidden;
+      box-shadow: var(--shadow-sm);
+    }
+    .code-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 14px;
+      background: var(--surface-alt);
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-soft);
+    }
+    .copy-btn {
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text-muted);
+      border-radius: 6px;
+      padding: 3px 9px;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .copy-btn:hover { background: var(--accent-soft); color: var(--accent); border-color: var(--accent-border); }
+    pre {
+      margin: 0;
+      padding: 14px 16px;
+      overflow-x: auto;
+      font-family: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 13px;
+      line-height: 1.55;
+      color: var(--text);
+      background: var(--surface);
+    }
+
+    /* Tabs */
+    .tabs {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin: 14px 0 20px;
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+    }
+    .tab-bar {
+      display: flex;
+      background: var(--surface-alt);
+      border-bottom: 1px solid var(--border);
+      padding: 0 8px;
+      gap: 4px;
+    }
+    .tab-btn {
+      border: none;
+      background: transparent;
+      padding: 10px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-soft);
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+    }
+    .tab-btn.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+    .tab-panel { display: none; padding: 14px 16px; }
+    .tab-panel.active { display: block; }
+    .tab-panel .code-block { margin: 0; box-shadow: none; }
+
+    /* Diagram */
+    .diagram-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      margin: 14px 0 18px;
+      overflow-x: auto;
+      box-shadow: var(--shadow-sm);
+    }
+    .diagram-box svg { max-width: 100%; height: auto; display: block; margin: 0 auto; }
+
+    .tag {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: var(--surface-alt);
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+    }
+    .tag-get { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+    .tag-post { background: #eef2ff; color: #4338ca; border-color: #c7d2fe; }
+
+    footer {
+      margin-top: 48px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+      font-size: 13px;
+      color: var(--text-soft);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    @media (max-width: 960px) {
+      .menu-btn { display: inline-flex; }
+      .search-box input { width: 170px; }
+      .sidebar {
+        transform: translateX(-100%);
+        transition: transform 0.2s ease;
+        box-shadow: var(--shadow-md);
+      }
+      .sidebar.open { transform: translateX(0); }
+      .main { margin-left: 0; padding: 24px 18px 60px; }
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div style="display:flex;align-items:center;gap:12px;">
+      <button class="menu-btn" id="menuBtn" aria-label="Mở mục lục">☰</button>
+      <div class="brand">
+        <span class="brand-badge">T</span>
+        <span>Tuzygent</span>
+        <span class="version-pill">v0.2.0 · Core-First</span>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <div class="search-box">
+        <input id="navSearch" type="search" placeholder="Tìm mục tài liệu..." aria-label="Tìm mục tài liệu" />
+        <span class="search-kbd">/</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar" id="sidebar">
+      <div class="nav-group">
+        <div class="nav-group-title">Nền tảng</div>
+        <a class="nav-link active" href="#overview">Tổng quan &amp; Định vị</a>
+        <a class="nav-link" href="#architecture">Kiến trúc 8 Crates</a>
+        <a class="nav-link" href="#quickstart">Cài đặt &amp; Khởi động nhanh</a>
+      </div>
+      <div class="nav-group">
+        <div class="nav-group-title">Core SDK &amp; Runtime</div>
+        <a class="nav-link" href="#core-sdk">SDK Rust (<code>agent-core</code>)</a>
+        <a class="nav-link" href="#ooda-dag">OODA Loop &amp; Workflow DAG</a>
+        <a class="nav-link" href="#rig-multiagent">Multi-Agent Rig &amp; Coordination</a>
+      </div>
+      <div class="nav-group">
+        <div class="nav-group-title">Bộ nhớ &amp; Hindsight</div>
+        <a class="nav-link" href="#memory-local">SQLite MemoryService &amp; Durable</a>
+        <a class="nav-link" href="#hindsight-3tier">Hindsight 3 tầng (Shared/Project/Persona)</a>
+        <a class="nav-link" href="#hindsight-env">Biến môi trường Hindsight</a>
+      </div>
+      <div class="nav-group">
+        <div class="nav-group-title">Engine, Model &amp; Giao diện</div>
+        <a class="nav-link" href="#engines-models">Engine, Persona &amp; Model Discovery</a>
+        <a class="nav-link" href="#server-api">Daemon HTTP/WS (<code>agent-server</code>)</a>
+        <a class="nav-link" href="#cli-mcp">CLI (<code>agent-ctl</code>) &amp; MCP</a>
+      </div>
+      <div class="nav-group">
+        <div class="nav-group-title">Bảo mật &amp; Ứng dụng</div>
+        <a class="nav-link" href="#security">Sandbox &amp; Guardrails</a>
+        <a class="nav-link" href="#use-cases">Mô hình ghép với App ngoài</a>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div class="hero" id="overview">
+        <h1>Tuzygent — Nền tảng Core Đa Tác Tử Tự Chủ bằng Rust</h1>
+        <p>
+          <strong>Tuzygent</strong> được thiết kế theo mô hình <strong>Core-first</strong>: cung cấp bộ não lập kế hoạch (OODA &amp; DAG),
+          điều phối đa tác tử (<code>KernelOperator</code>), kiểm chứng chất lượng (Monotonic Refinement &amp; Grounding Gate),
+          sandbox thực thi an toàn, và bộ nhớ dài hạn cô lập 3 tầng — sẵn sàng để các ứng dụng bên ngoài nhúng qua
+          <strong>Rust SDK</strong>, gọi qua <strong>REST/WebSocket Daemon</strong> hoặc chạy qua <strong>CLI</strong>.
+        </p>
+        <div class="badge-row">
+          <span class="chip">Rust Stable Workspace (8 Crates)</span>
+          <span class="chip">OODA + Parallel Workflow DAG</span>
+          <span class="chip">3-Tier Hindsight Isolation</span>
+          <span class="chip">Bubblewrap / Docker Sandbox</span>
+          <span class="chip">MIT OR Apache-2.0</span>
+        </div>
+      </div>
+
+      <section id="architecture">
+        <h2>1. Kiến trúc 8 Crates &amp; Nguyên tắc Core-First</h2>
+        <p>
+          Mọi logic lõi (chọn engine/model, thực thi OODA, workflow DAG, kiểm chứng, bảo mật, trí nhớ) đều nằm tại tầng
+          <code>crates/agent-*</code>. <code>agent-server</code> và <code>agent-ctl</code> chỉ là hai lớp vỏ mỏng gọi xuống Core.
+        </p>
+
+        <div class="diagram-box">
+          <svg viewBox="0 0 860 280" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Sơ đồ kiến trúc Core-First của Tuzygent">
+            <rect x="10" y="10" width="840" height="260" rx="12" fill="#f8fafc" stroke="#e2e8f0" />
+            <!-- External Apps -->
+            <rect x="35" y="28" width="240" height="58" rx="9" fill="#ffffff" stroke="#cbd5e1" />
+            <text x="155" y="53" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">App Rust bên ngoài</text>
+            <text x="155" y="72" text-anchor="middle" font-size="11.5" fill="#475569">Nhúng trực tiếp SDK (agent-core)</text>
+
+            <rect x="310" y="28" width="240" height="58" rx="9" fill="#ffffff" stroke="#cbd5e1" />
+            <text x="430" y="53" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">App TS / Python / Go / Web</text>
+            <text x="430" y="72" text-anchor="middle" font-size="11.5" fill="#475569">Gọi REST / SSE / WS (agent-server)</text>
+
+            <rect x="585" y="28" width="240" height="58" rx="9" fill="#ffffff" stroke="#cbd5e1" />
+            <text x="705" y="53" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">CI / Ops / Script / IDE</text>
+            <text x="705" y="72" text-anchor="middle" font-size="11.5" fill="#475569">agent-ctl CLI &amp; MCP stdio</text>
+
+            <!-- Arrows -->
+            <line x1="155" y1="86" x2="155" y2="116" stroke="#4338ca" stroke-width="2" />
+            <line x1="430" y1="86" x2="430" y2="116" stroke="#4338ca" stroke-width="2" />
+            <line x1="705" y1="86" x2="705" y2="116" stroke="#4338ca" stroke-width="2" />
+
+            <!-- Core Layer -->
+            <rect x="35" y="116" width="790" height="72" rx="10" fill="#eef2ff" stroke="#c7d2fe" stroke-width="1.5" />
+            <text x="430" y="141" text-anchor="middle" font-size="14" font-weight="700" fill="#312e81">TUZYGENT CORE (agent-core · agent-runtime)</text>
+            <text x="430" y="164" text-anchor="middle" font-size="12" fill="#3730a3">AutonomousOodaLoop · WorkflowOrchestrator (Grounding &amp; 3x3 Refinement) · KernelOperator · Sandbox</text>
+
+            <!-- Foundation crates -->
+            <rect x="35" y="206" width="250" height="46" rx="8" fill="#ffffff" stroke="#cbd5e1" />
+            <text x="160" y="226" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0f172a">agent-domain</text>
+            <text x="160" y="242" text-anchor="middle" font-size="11" fill="#64748b">Task, Guardrails, Grounding, RigSpec</text>
+
+            <rect x="305" y="206" width="250" height="46" rx="8" fill="#ffffff" stroke="#cbd5e1" />
+            <text x="430" y="226" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0f172a">agent-engine</text>
+            <text x="430" y="242" text-anchor="middle" font-size="11" fill="#64748b">Codex, Claude, Antigravity, OpenAI-Compat</text>
+
+            <rect x="575" y="206" width="250" height="46" rx="8" fill="#ffffff" stroke="#cbd5e1" />
+            <text x="700" y="226" text-anchor="middle" font-size="12.5" font-weight="700" fill="#0f172a">agent-memory</text>
+            <text x="700" y="242" text-anchor="middle" font-size="11" fill="#64748b">SQLite MemoryService + Hindsight 3-Tier</text>
+          </svg>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Crate / Binary</th><th>Vai trò</th><th>Thành phần tiêu biểu</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>agent-domain</code></td><td>Kiểu dữ liệu &amp; luật miền thuần</td><td><code>Task</code>, <code>GuardrailPolicy</code>, <code>AuditLedger</code>, <code>EvidenceRegistry</code>, <code>evaluate_monotonic_gate</code></td></tr>
+              <tr><td><code>agent-engine</code></td><td>Adapter LLM &amp; dò model</td><td><code>CodexEngine</code>, <code>ClaudeCodeEngine</code>, <code>AntigravityEngine</code>, <code>OpenAiCompatibleEngine</code>, <code>discover_models</code></td></tr>
+              <tr><td><code>agent-memory</code></td><td>Trí nhớ &amp; Persona</td><td><code>MemoryService</code> (SQLite FTS5), <code>DurableMemoryStore</code>, <code>PersonaLoader</code>, <code>HindsightClient</code> (3 tầng)</td></tr>
+              <tr><td><code>agent-runtime</code></td><td>Bộ máy thực thi tự hành</td><td><code>AutonomousOodaLoop</code>, <code>WorkflowOrchestrator</code>, <code>KernelOperator</code>, <code>SandboxConfig</code>, <code>SqliteTaskStore</code></td></tr>
+              <tr><td><code>agent-core</code></td><td>SDK hợp nhất</td><td><code>agent_core::prelude::*</code> re-export toàn bộ Core API cho app Rust</td></tr>
+              <tr><td><code>agent-server</code></td><td>Daemon HTTP / SSE / WebSocket</td><td><code>axum</code> server: <code>/api/v1/tasks*</code>, <code>/api/v1/models</code>, <code>/api/v1/workflows/run</code>, <code>/api/v1/ws</code></td></tr>
+              <tr><td><code>agent-cli</code></td><td>Binary CLI (<code>agent-ctl</code>)</td><td><code>run</code>, <code>models</code>, <code>engines</code>, <code>rig</code>, <code>mcp</code>, <code>update</code></td></tr>
+              <tr><td><code>agent-desktop</code></td><td>Ứng dụng Desktop (<code>tuzygent-desktop</code>)</td><td>GUI <code>egui</code>/<code>eframe</code> hỗ trợ tiếng Việt &amp; chủ đề Omarchy</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="quickstart">
+        <h2>2. Cài đặt &amp; Khởi động nhanh</h2>
+        <p>Yêu cầu Rust toolchain <code>stable</code> (theo <code>rust-toolchain.toml</code>), OpenSSL dev headers, <code>bubblewrap</code> (khuyên dùng) và <code>uv</code> nếu muốn tự động cài <code>hindsight-embed</code>.</p>
+        <div class="code-block">
+          <div class="code-header"><span>Bash — Build, Bootstrap &amp; Kiểm tra môi trường</span><button class="copy-btn">Sao chép</button></div>
+          <pre>git clone https://github.com/tuzyvn/tuzygent
+cd tuzygent
+
+cargo build --release -p agent-cli -p agent-server
+
+# Sinh ~/.tuzygent/engines.toml và cài/cấu hình hindsight-embed (nếu có uv)
+./scripts/bootstrap.sh
+
+# Kiểm tra danh sách engine &amp; model được hỗ trợ
+./target/release/agent-ctl engines --workspace . --models</pre>
+        </div>
+        <div class="callout callout-info">
+          <strong>Tự động đồng bộ Hindsight khi cài đặt và cập nhật</strong>
+          Cả <code>./scripts/bootstrap.sh</code> lẫn <code>agent-ctl update</code> đều tự động chạy <code>examples/hindsight_setup.sh --upgrade</code> (chế độ best-effort). Sau khi cấu hình xong profile trong <code>~/.hindsight/profiles/tuzygent.env</code>, Tuzygent sẽ tự động kích hoạt Hindsight và tự đọc đúng cổng <code>HINDSIGHT_API_PORT</code> mà không cần thêm biến môi trường. Đặt <code>TUZYGENT_SKIP_HINDSIGHT=1</code> nếu muốn bỏ qua bước cài.
+        </div>
+      </section>
+
+      <section id="core-sdk">
+        <h2>3. Sử dụng Core SDK Rust (<code>agent-core</code>)</h2>
+        <p>
+          Khi app của bạn viết bằng Rust, hãy nhúng trực tiếp <code>agent-core</code>. Hệ thống chạy hoàn toàn trong cùng process,
+          hỗ trợ cô lập từng dự án đồng thời bằng <code>.with_project_id(...)</code> mà không xung đột biến môi trường.
+        </p>
+
+        <div class="tabs" data-tabs>
+          <div class="tab-bar">
+            <button class="tab-btn active" data-tab="sdk-ooda">OODA Đa Dự Án</button>
+            <button class="tab-btn" data-tab="sdk-dag">5-Stage Synthesis DAG</button>
+            <button class="tab-btn" data-tab="sdk-hindsight">Hindsight 3-Tier API</button>
+          </div>
+          <div class="tab-panel active" id="sdk-ooda">
+            <div class="code-block">
+              <div class="code-header"><span>Rust — Chạy OODA tách biệt theo project_id &amp; persona</span><button class="copy-btn">Sao chép</button></div>
+              <pre>use agent_core::prelude::*;
+use std::path::Path;
+
+#[tokio::main]
+async fn main() -> anyhow::Result&lt;()&gt; {
+    let workspace = "/path/to/workspace";
+    let config = EnginesConfig::load_hierarchical(Some(Path::new(workspace)));
+
+    // Đọc persona kèm engine/model mặc định (nếu có)
+    let (persona, persona_defaults) =
+        PersonaLoader::load_with_defaults_from_dir("personas/architect").await?;
+
+    // Chọn engine/model theo thứ tự ưu tiên: explicit &gt; persona &gt; defaults
+    let selection = resolve_engine_for_run(
+        &amp;config,
+        None,
+        Some("gpt-6.2-sol"),
+        &amp;persona_defaults,
+    )?;
+
+    let mut task = Task::new("Phân tích PRD", "Tạo đặc tả kỹ thuật cho module Billing", Priority::High);
+    task.assigned_agent = Some(persona.identity.id.clone());
+
+    let mut ooda = AutonomousOodaLoop::new(
+        selection.engine,
+        GuardrailPolicy::default_enterprise(),
+        ScratchpadManager::for_task(workspace, &amp;task.id.0),
+        DurableMemoryStore::new(workspace),
+        workspace,
+    )
+    .with_persona(persona)
+    .with_project_id("billing-v2") // Cô lập Hindsight bank theo dự án, thread-safe
+    .with_sandbox_config(SandboxConfig::from_engines_config(&amp;config)?);
+
+    if let Some(router) = selection.model_router {
+        ooda = ooda.with_model_router(router);
+    }
+
+    let result = ooda.run_goal_detailed(&amp;mut task).await.map_err(anyhow::Error::msg)?;
+    println!("Done: {:?} ({}ms)", result.status, result.duration_ms);
+    Ok(())
+}</pre>
+            </div>
+          </div>
+
+          <div class="tab-panel" id="sdk-dag">
+            <div class="code-block">
+              <div class="code-header"><span>Rust — Pipeline tổng hợp 5 giai đoạn (Outline → Song song → Grounding → 3×3 Refine)</span><button class="copy-btn">Sao chép</button></div>
+              <pre>use agent_core::prelude::*;
+
+let mut cfg = OrchestratedSynthesisConfig::default();
+cfg.workflow_id = "prd-pipeline".into();
+cfg.critic_engine = Some("claude".into());
+cfg.refiner_engine = Some("claude".into());
+
+let workflow = WorkflowDefinition::orchestrated_synthesis(cfg);
+let orchestrator = WorkflowOrchestrator::new("/path/to/workspace", "personas")
+    .with_max_parallelism(4);
+
+let dry = orchestrator.dry_run(&amp;workflow, Some(&amp;GuardrailPolicy::default_enterprise()));
+assert!(dry.valid, "DAG invalid: {:?}", dry.errors);
+
+let report = orchestrator.execute_workflow(&amp;workflow, None, "app-core").await?;
+println!("Workflow status: {:?}", report.status);</pre>
+            </div>
+          </div>
+
+          <div class="tab-panel" id="sdk-hindsight">
+            <div class="code-block">
+              <div class="code-header"><span>Rust — Đọc/ghi trực tiếp Hindsight 3 tầng (Shared / Project / Persona)</span><button class="copy-btn">Sao chép</button></div>
+              <pre>use agent_core::prelude::*;
+use std::path::Path;
+
+let cfg = HindsightConfig::from_env_for_run(
+    Path::new("."),
+    Some("novel-kiem-hiep-01"),
+    Some("story-continuity"),
+    Some("claude-code"),
+    true,
+).expect("Hindsight enabled");
+
+let client = HindsightClient::new(cfg)?;
+
+// 1. Chỉ app ngoài nạp quy chuẩn chung vào tầng Shared
+client.retain_scoped(MemoryScope::Shared, "Không dùng từ ngữ hiện đại trong bối cảnh cổ trang.").await?;
+
+// 2. Truy vấn đồng thời cả 3 tầng (Persona + Project + Shared)
+let tiered = client.recall_tiered("Nhân vật chính đang giữ bảo vật gì?").await;
+println!("Persona={}, Project={}, Shared={}", tiered.persona.len(), tiered.project.len(), tiered.shared.len());</pre>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="ooda-dag">
+        <h2>4. OODA Loop &amp; Workflow DAG</h2>
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-title">AutonomousOodaLoop <span class="tag">Tự hành từng mục tiêu</span></div>
+            <p>
+              Vận hành theo 5 pha <strong>Observe → Orient → Decide → Act → Remediate</strong>. Hỗ trợ tách subtask có
+              <code>depends_on</code> để chạy song song tối đa <code>max_parallel_subtasks</code>, kiểm chứng máy móc
+              (<code>Command</code>, <code>FileExists</code>, <code>JsonValid</code>, <code>ContentContains</code>) và tự sửa khi trượt kiểm thử.
+            </p>
+          </div>
+          <div class="card">
+            <div class="card-title">WorkflowOrchestrator <span class="tag">DAG đa nhánh</span></div>
+            <p>
+              Hỗ trợ <code>triggerNode</code>, <code>agentNode</code> (ép schema <code>JsonObject { required_keys }</code>),
+              <code>toolNode</code>, <code>routerNode</code>, <code>approvalNode</code>, <code>consensusGateNode</code>,
+              <code>groundingGateNode</code> (chống bịa nguồn/số liệu) và <code>refinementNode</code> (hội đồng 3×3 có rollback đơn điệu).
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section id="rig-multiagent">
+        <h2>5. Multi-Agent Rig &amp; Coordination (OpenMausBot Style)</h2>
+        <p>
+          Định nghĩa đội ngũ tác tử trong <code>agents/*.md</code> (hoặc <code>.tuzygent/agents/*.md</code>, <code>rig.yaml</code>).
+          Roster mặc định gồm 4 vai trò: <code>architect</code>, <code>developer</code>, <code>reviewer</code>, <code>sre</code>.
+          Mỗi subagent có thể ghim riêng <code>engine</code> và <code>model</code>.
+        </p>
+        <ul>
+          <li><code>KernelOperator::execute_goal</code>: tự phân bổ tác vụ dựa trên <code>capabilities</code> của từng seat.</li>
+          <li><code>coordinate_bots</code> (<code>CoordinateBotsRequest</code>): điều phối 1–4 bot với cơ chế chống vòng lặp (<code>ancestors</code>), giới hạn độ sâu (<code>DEFAULT_MAX_COORDINATION_DEPTH</code>) và 3 chế độ trả lời (<code>consult</code> chỉ đọc, <code>rework</code>, <code>no_reply</code>).</li>
+        </ul>
+      </section>
+
+      <section id="memory-local">
+        <h2>6. Bộ nhớ cục bộ (SQLite <code>MemoryService</code> &amp; <code>DurableMemoryStore</code>)</h2>
+        <p>Mỗi workspace lưu dữ liệu runtime tách biệt trong thư mục làm việc:</p>
+        <ul>
+          <li><code>memory/scratchpad.md</code> &amp; <code>memory/scratchpad_&lt;task_id&gt;.md</code>: nháp theo tác vụ.</li>
+          <li><code>memory/MEMORY.md</code> &amp; <code>COMPETENCE.md</code>: bài học dài hạn &amp; năng lực đã được máy móc kiểm chứng.</li>
+          <li><code>storage/persona_memory/memory.sqlite3</code>: kho SQLite FTS5 + BM25 lọc theo <code>(project, persona, scope)</code>.</li>
+          <li><code>storage/tasks.db</code>: checkpoint &amp; nhật ký sự kiện bền vững chịu crash/restart.</li>
+        </ul>
+      </section>
+
+      <section id="hindsight-3tier">
+        <h2>7. Hindsight 3 tầng (<code>Shared</code> / <code>Project</code> / <code>Persona</code>)</h2>
+        <p>
+          Hindsight (chạy qua <code>hindsight-embed</code> + PostgreSQL/pgvector nhúng <code>pg0</code>) bổ sung khả năng rút trích fact/entity (<code>retain</code>),
+          tìm kiếm 4 luồng song song TEMPR (<code>recall</code>) và suy luận trên Mental Models (<code>reflect</code>).
+          Tuzygent tổ chức thành 3 tầng bank cô lập tuyệt đối:
+        </p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Tầng (<code>MemoryScope</code>)</th><th>Quy ước <code>bank_id</code></th><th>Ai đọc (<code>recall_tiered</code>)</th><th>Quy tắc ghi trong OODA</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Shared</strong> (Chung)</td>
+                <td><code>tuzygent-shared</code> (hoặc <code>HINDSIGHT_SHARED_BANK_ID</code>)</td>
+                <td>Mọi project &amp; persona (trừ khi tắt)</td>
+                <td><strong>Không bao giờ tự động ghi</strong>; chỉ ghi tường minh qua <code>retain_scoped(MemoryScope::Shared, ...)</code></td>
+              </tr>
+              <tr>
+                <td><strong>Project</strong> (Riêng dự án)</td>
+                <td><code>proj-&lt;project_key&gt;</code> (<code>with_project_id</code> hoặc SHA-256 path)</td>
+                <td>Các persona trong <strong>cùng project</strong></td>
+                <td>Chỉ promote khi <code>all_passed &amp;&amp; machine_verified</code></td>
+              </tr>
+              <tr>
+                <td><strong>Persona</strong> (Riêng vai trò)</td>
+                <td><code>&lt;project_bank&gt;--persona-&lt;persona_id&gt;</code></td>
+                <td><strong>Chỉ đúng cặp (project, persona)</strong></td>
+                <td>Ghi mọi episode &amp; kinh nghiệm thực thi của persona đó</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="callout callout-ok">
+          <strong>Ánh xạ Provider tự động theo Engine</strong>
+          <code>EngineKind::Antigravity</code> → <code>antigravity</code> ·
+          <code>EngineKind::ClaudeCode</code> → <code>claude-code</code> ·
+          <code>EngineKind::Codex</code> → <code>openai-codex</code> ·
+          <code>Generic(*ollama*)</code> → <code>ollama</code>.
+          Tận dụng trực tiếp credential sẵn có mà không cần API key riêng.
+        </div>
+      </section>
+
+      <section id="hindsight-env">
+        <h2>8. Biến môi trường cấu hình Hindsight</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Biến môi trường</th><th>Mặc định</th><th>Ý nghĩa</th></tr></thead>
+            <tbody>
+              <tr><td><code>TUZYGENT_HINDSIGHT</code></td><td>Tự bật khi có profile <code>.env</code></td><td>Đặt <code>1</code>/<code>true</code> ép bật hoặc <code>0</code>/<code>false</code> để tắt hẳn</td></tr>
+              <tr><td><code>HINDSIGHT_API_URL</code></td><td><code>http://127.0.0.1:&lt;PORT&gt;</code></td><td>Tự đọc <code>HINDSIGHT_API_PORT</code> từ profile (vd <code>9332</code>), fallback <code>8888</code></td></tr>
+              <tr><td><code>HINDSIGHT_PROJECT_ID</code></td><td>Canonical path + SHA-256</td><td>Ghi đè khóa dự án (khi dùng CLI/env thay cho <code>with_project_id</code>)</td></tr>
+              <tr><td><code>HINDSIGHT_PERSONA_ID</code></td><td><code>persona.id</code> / <code>anonymous</code></td><td>Định danh persona khi gọi bên ngoài OODA</td></tr>
+              <tr><td><code>HINDSIGHT_SHARED_BANK_ID</code></td><td><code>tuzygent-shared</code></td><td>Tên bank chung; đặt <code>none</code>/<code>0</code> để tắt tầng <code>Shared</code></td></tr>
+              <tr><td><code>HINDSIGHT_API_LLM_PROVIDER</code></td><td>Theo <code>EngineKind</code></td><td>Ép provider LLM cho Hindsight (<code>antigravity</code>, <code>claude-code</code>, <code>openai-codex</code>, <code>ollama</code>, <code>none</code>)</td></tr>
+              <tr><td><code>HINDSIGHT_EMBED_PROFILE</code></td><td><code>tuzygent</code></td><td>Profile <code>hindsight-embed</code> trong <code>~/.hindsight/profiles/</code></td></tr>
+              <tr><td><code>TUZYGENT_SKIP_HINDSIGHT</code></td><td><code>0</code></td><td>Đặt <code>1</code> để <code>bootstrap.sh</code> &amp; <code>agent-ctl update</code> bỏ qua sync</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="engines-models">
+        <h2>9. Engine, Persona Defaults &amp; Khám phá Model</h2>
+        <p>Thứ tự gộp cấu hình engine: mặc định trong code → <code>~/.tuzygent/engines.toml</code> → file trong workspace (<code>tuzygent.toml</code>, <code>.tuzygent.toml</code>, <code>.tuzygent/engines.toml</code>).</p>
+        <p>Khi chạy task hoặc gọi <code>resolve_engine_for_run</code>, độ ưu tiên chọn Engine &amp; Model là:</p>
+        <ol>
+          <li><strong>Tham số truyền vào trực tiếp</strong> (HTTP <code>engine</code>/<code>model</code> hoặc CLI <code>--engine</code>/<code>--model</code>).</li>
+          <li><strong>Mặc định của Persona</strong> (<code>engine</code>/<code>model</code> hoặc <code>default_engine</code>/<code>default_model</code> trong <code>profile.yaml</code>, <code>profile.json</code>, hoặc <code>- **Engine**:</code> / <code>- **Model**:</code> trong <code>IDENTITY.md</code>).</li>
+          <li><strong>Cấu hình chung của Workspace</strong> (<code>[defaults] engine</code>, <code>[engines.&lt;tên&gt;] model</code> hoặc <code>ModelRouter</code>).</li>
+        </ol>
+        <div class="code-block">
+          <div class="code-header"><span>TOML &amp; Markdown — Khai báo alias model hoặc mặc định trên Persona</span><button class="copy-btn">Sao chép</button></div>
+          <pre># 1. Trong tuzygent.toml: tạo alias gắn sẵn model
+[engines.codex_sol]
+kind = "codex"
+output_parser = "codex_jsonl"
+model = "gpt-6.2-sol"
+
+# 2. Hoặc trong personas/coder/IDENTITY.md:
+# - **Agent ID**: coder-sol
+# - **Engine**: codex
+# - **Model**: gpt-6.2-sol</pre>
+        </div>
+        <p><strong>Tải danh sách model hỗ trợ:</strong> <code>discover_models</code> (và CLI <code>agent-ctl models</code> / HTTP <code>GET /api/v1/models</code>) tự đọc live từ <code>agy models</code>, <code>~/.codex/config.toml</code> + <code>models_cache.json</code>, Claude CLI aliases/settings, <code>ollama list</code>, và endpoint OpenAI-compatible <code>GET /models</code>.</p>
+      </section>
+
+      <section id="server-api">
+        <h2>10. Daemon HTTP/WebSocket (<code>agent-server</code>)</h2>
+        <p>
+          Dành cho các ứng dụng ngoài viết bằng TypeScript/Node, Python, Go hoặc Web Dashboard.
+          Bind mặc định <code>127.0.0.1</code>; nếu bind địa chỉ ngoài loopback bắt buộc phải đặt <code>TUZYGENT_API_TOKEN</code>.
+        </p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Phương thức</th><th>Endpoint</th><th>Chức năng &amp; Tham số chính</th></tr></thead>
+            <tbody>
+              <tr><td><span class="tag tag-get">GET</span></td><td><code>/health</code>, <code>/metrics</code>, <code>/dashboard</code></td><td>Kiểm tra sức khỏe, Prometheus metrics, trang dashboard chỉ đọc (không cần token)</td></tr>
+              <tr><td><span class="tag tag-get">GET</span></td><td><code>/api/v1/engines</code></td><td>Liệt kê engine, driver sandbox và credential mounts</td></tr>
+              <tr><td><span class="tag tag-get">GET</span></td><td><code>/api/v1/models?engine=codex</code></td><td>Nạp danh sách model cấu hình &amp; model dò live của từng engine</td></tr>
+              <tr><td><span class="tag tag-post">POST</span></td><td><code>/api/v1/tasks/run</code></td><td>Chạy OODA đồng bộ; nhận <code>agent_id</code>, <code>goal</code>, <code>engine</code>, <code>model</code>, <code>project_id</code>, <code>persona_path</code>, <code>sandbox</code></td></tr>
+              <tr><td><span class="tag tag-post">POST</span></td><td><code>/api/v1/tasks</code></td><td>Đưa task vào hàng đợi bất đồng bộ (hỗ trợ header <code>Idempotency-Key</code>, trường <code>engine</code>, <code>model</code>)</td></tr>
+              <tr><td><span class="tag tag-get">GET</span></td><td><code>/api/v1/tasks</code>, <code>/api/v1/tasks/{id}</code></td><td>Xem danh sách và chi tiết task, kết quả, <code>review_revision</code></td></tr>
+              <tr><td><span class="tag tag-post">POST</span></td><td><code>/api/v1/tasks/{id}/approve|cancel|review</code></td><td>Duyệt tiếp task chờ approval, hủy task, hoặc ghi nhận kết quả review</td></tr>
+              <tr><td><span class="tag tag-post">POST</span></td><td><code>/api/v1/workflows/run</code></td><td>Chạy hoặc <code>dry_run</code> đồ thị <code>WorkflowDefinition</code> hoặc <code>OrchestratedSynthesisConfig</code></td></tr>
+              <tr><td><span class="tag tag-get">GET</span></td><td><code>/api/v1/events</code>, <code>/task-events</code>, <code>/ws</code></td><td>Stream sự kiện SSE (hỗ trợ <code>Last-Event-ID</code>), truy vấn SQLite event log, và WebSocket</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="cli-mcp">
+        <h2>11. CLI (<code>agent-ctl</code>) &amp; MCP</h2>
+        <div class="code-block">
+          <div class="code-header"><span>Bash — Các lệnh CLI hay dùng</span><button class="copy-btn">Sao chép</button></div>
+          <pre># Xem danh sách model hỗ trợ (text hoặc JSON)
+agent-ctl models --workspace . --engine codex
+agent-ctl models --workspace . --json
+
+# Chạy mục tiêu với --model, --persona-path và --project-id
+agent-ctl run --agent-id dev-01 --workspace . --engine codex --model gpt-6.2-sol \
+  --project-id billing-v2 --goal "Rà soát module auth và bổ sung unit test"
+
+# Kiểm tra nhanh một model cụ thể
+agent-ctl engines --workspace . --test codex --model gpt-6.2-sol
+
+# Bật MCP JSON-RPC 2.0 server trên stdio
+agent-ctl mcp --workspace .</pre>
+        </div>
+      </section>
+
+      <section id="security">
+        <h2>12. Sandbox, Bảo mật &amp; Guardrails</h2>
+        <div class="grid-3">
+          <div class="card">
+            <div class="card-title">Cô lập tiến trình</div>
+            <p>Mặc định dùng <code>bubblewrap</code> (hoặc <code>docker</code> với <code>tuzygent-engine:latest</code>). Driver <code>host</code> bị chặn trừ khi bật <code>--dangerously-allow-host</code> hoặc <code>allow_host_sandbox = true</code>. Hỗ trợ <code>--readonly-path</code>.</p>
+          </div>
+          <div class="card">
+            <div class="card-title">Cô lập Credential</div>
+            <p><code>~/.gemini</code> chỉ gắn cho <code>antigravity</code>, <code>~/.claude</code> chỉ cho <code>claude</code>, <code>~/.codex/auth.json</code> chỉ cho <code>codex</code>. Lệnh verify không nhận token của engine.</p>
+          </div>
+          <div class="card">
+            <div class="card-title">Chống Prompt Injection</div>
+            <p>Mọi ký ức từ <code>MemoryService</code> và Hindsight (cùng output tool MCP) đều bọc qua <code>wrap_with_provenance(..., InformationOnly)</code> và lọc secret qua <code>redact_secrets_in_text</code>.</p>
+          </div>
+        </div>
+        <div class="callout callout-warn">
+          <strong>Lưu ý tuân thủ điều khoản nhà cung cấp</strong>
+          <code>antigravity</code> chỉ nhận nhiệm vụ nguyên khối trong OODA (không chạy <code>EngineCriticPanel</code> / <code>EngineArtifactRefiner</code>). Khi chạy dịch vụ đa người dùng (multi-tenant SaaS), không dùng credential cá nhân dùng chung; hãy dùng <code>openai_compatible</code> với API key của từng tenant.
+        </div>
+      </section>
+
+      <section id="use-cases">
+        <h2>13. Mô hình dùng Tuzygent làm Core cho App ngoài</h2>
+        <div class="grid-3">
+          <div class="card">
+            <div class="card-title">Phân tích dự án trước Implement</div>
+            <p>Dùng <code>orchestrated_synthesis</code> + <code>Rig</code> (<code>architect</code>/<code>reviewer</code>) sinh PRD, SRS, API contract; ép schema <code>JsonObject</code>, chặn bịa nguồn bằng <code>groundingGateNode</code> và tinh chỉnh 3×3 trước khi chốt tài liệu.</p>
+          </div>
+          <div class="card">
+            <div class="card-title">Truyện dài kỳ &amp; Novel → Media</div>
+            <p>Dùng Hindsight tầng <code>Project</code> làm <em>Story Bible</em> cho từng bộ truyện để giữ nhất quán nhân vật/timeline qua hàng trăm chương; DAG xuất storyboard JSON rồi gọi worker ngoài (TTS, ComfyUI, Video, FFmpeg) qua <code>toolNode</code>/MCP.</p>
+          </div>
+          <div class="card">
+            <div class="card-title">Content Socials đa kênh</div>
+            <p>Cô lập Brand Voice theo từng kênh bằng <code>project_id</code>; 1 brief rẽ nhánh song song sang script TikTok/Reels, bài Facebook/LinkedIn, Threads; kiểm số liệu USP qua <code>groundingGateNode</code> và nạp analytics thật về Hindsight để tự tối ưu hook.</p>
+          </div>
+        </div>
+      </section>
+
+      <footer>
+        <span>Tuzygent Core Documentation · Light Theme</span>
+        <span>Nguồn tham chiếu: <code>README.md</code> · <code>INTEGRATION.md</code> · <code>HINDSIGHT_INTEGRATION.md</code> · <code>PAPER_ORCHESTRA_EVALUATION.md</code></span>
+      </footer>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      const sidebar = document.getElementById("sidebar");
+      const menuBtn = document.getElementById("menuBtn");
+      const searchInput = document.getElementById("navSearch");
+      const navLinks = Array.from(document.querySelectorAll(".nav-link"));
+
+      // Mobile drawer
+      menuBtn.addEventListener("click", () => {
+        sidebar.classList.toggle("open");
+      });
+      navLinks.forEach((link) => {
+        link.addEventListener("click", () => sidebar.classList.remove("open"));
+      });
+
+      // Sidebar filter + `/` shortcut
+      searchInput.addEventListener("input", () => {
+        const q = searchInput.value.trim().toLowerCase();
+        navLinks.forEach((link) => {
+          const match = !q || link.textContent.toLowerCase().includes(q);
+          link.classList.toggle("hidden", !match);
+        });
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "/" && document.activeElement !== searchInput) {
+          e.preventDefault();
+          searchInput.focus();
+        }
+      });
+
+      // Scroll-spy active section
+      const sections = navLinks
+        .map((l) => document.querySelector(l.getAttribute("href")))
+        .filter(Boolean);
+      const observer = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (entry.isIntersecting) {
+              const id = "#" + entry.target.id;
+              navLinks.forEach((l) => l.classList.toggle("active", l.getAttribute("href") === id));
+            }
+          }
+        },
+        { rootMargin: "-20% 0px -70% 0px" }
+      );
+      sections.forEach((sec) => observer.observe(sec));
+
+      // Copy buttons
+      document.querySelectorAll(".copy-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const pre = btn.closest(".code-block").querySelector("pre");
+          try {
+            await navigator.clipboard.writeText(pre.innerText);
+            const orig = btn.textContent;
+            btn.textContent = "Đã chép";
+            setTimeout(() => (btn.textContent = orig), 1400);
+          } catch (_) {
+            btn.textContent = "Lỗi chép";
+          }
+        });
+      });
+
+      // Code tabs
+      document.querySelectorAll("[data-tabs]").forEach((container) => {
+        const buttons = container.querySelectorAll(".tab-btn");
+        const panels = container.querySelectorAll(".tab-panel");
+        buttons.forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const target = btn.getAttribute("data-tab");
+            buttons.forEach((b) => b.classList.toggle("active", b === btn));
+            panels.forEach((p) => p.classList.toggle("active", p.id === target));
+          });
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

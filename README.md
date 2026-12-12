@@ -84,6 +84,7 @@ Quickstart luôn đặt token, bind `127.0.0.1`, và dùng bubblewrap hoặc doc
 | Tài liệu | Nội dung |
 | :--- | :--- |
 | [INTEGRATION.md](INTEGRATION.md) | Tích hợp vào dự án khác: CLI, REST, SDK, MCP |
+| [docs/index.html](docs/index.html) | Trang tài liệu HTML giao diện light theme tổng hợp kiến trúc &amp; API Core |
 | [HINDSIGHT_INTEGRATION.md](HINDSIGHT_INTEGRATION.md) | Bộ nhớ dài hạn Hindsight 3 tầng (`Shared` / `Project` / `Persona`) qua `hindsight-embed` |
 | [HARNESS.md](HARNESS.md) | Vòng nghiên cứu và benchmark |
 | [STACKPILOT_INTEGRATION.md](STACKPILOT_INTEGRATION.md) | Ghép StackPilot |
