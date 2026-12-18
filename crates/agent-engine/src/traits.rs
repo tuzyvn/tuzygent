@@ -155,4 +155,10 @@ pub struct EngineOutput {
 pub trait ComputeEngine: Send + Sync {
     async fn execute(&self, input: &EngineInput) -> Result<EngineOutput, EngineError>;
     fn engine_kind(&self) -> EngineKind;
+    fn account_credential_dir(&self) -> Option<std::path::PathBuf> {
+        None
+    }
+    fn account_name(&self) -> Option<&str> {
+        None
+    }
 }

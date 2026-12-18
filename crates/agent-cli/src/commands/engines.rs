@@ -10,6 +10,7 @@ pub async fn handle(
     model: Option<String>,
     show_models: bool,
     engines_config: Option<PathBuf>,
+    account: Option<String>,
 ) -> anyhow::Result<()> {
     let config = match engines_config {
         Some(path) => EnginesConfig::load_with_file(&path).map_err(anyhow::Error::msg)?,
@@ -70,6 +71,18 @@ pub async fn handle(
     }
     println!("  Env Whitelist: {:?}", config.security.allowed_env_vars);
 
+    let accounts = agent_engine::AccountsRegistry::load_default();
+    println!("\n👤 Subscription Accounts:");
+    for provider in agent_engine::AccountProvider::ALL {
+        let snap = accounts.snapshot_provider(provider);
+        println!(
+            "  • {}: active={}, registered={}",
+            snap.provider,
+            snap.active.as_deref().unwrap_or("(system default)"),
+            snap.accounts.len()
+        );
+    }
+
     if show_models {
         crate::commands::models::print_models(&config, None, false).await?;
     }
@@ -91,11 +104,12 @@ pub async fn handle(
         };
 
         let start = Instant::now();
-        let outcome = if let Some(ref model_override) = model {
-            let engine = agent_engine::configured_engine(
+        let outcome = if model.is_some() || account.is_some() {
+            let engine = agent_engine::configured_engine_with_account(
                 &config,
                 &target_engine,
-                Some(model_override.as_str()),
+                model.as_deref(),
+                account.as_deref(),
             )
             .map_err(|e| anyhow::anyhow!(e.to_string()))?;
             engine.execute(&test_input).await

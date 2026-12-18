@@ -43,8 +43,30 @@ pub fn resolve_engine_for_run(
     requested_model: Option<&str>,
     persona_defaults: &PersonaEngineDefaults,
 ) -> Result<EngineSelection, EngineError> {
+    resolve_engine_for_run_with_account(
+        config,
+        requested_engine,
+        requested_model,
+        None,
+        persona_defaults,
+    )
+}
+
+/// Builds the selected `ComputeEngine` (and `ModelRouter` when `model_routing.enabled`)
+/// with an optional subscription account override.
+pub fn resolve_engine_for_run_with_account(
+    config: &EnginesConfig,
+    requested_engine: Option<&str>,
+    requested_model: Option<&str>,
+    requested_account: Option<&str>,
+    persona_defaults: &PersonaEngineDefaults,
+) -> Result<EngineSelection, EngineError> {
     let (engine_name, model_override, pinned_engine) =
         resolve_engine_and_model(requested_engine, requested_model, persona_defaults, config);
+    let account_override = requested_account
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string);
 
     let model_router = if config.model_routing.enabled {
         Some(
@@ -56,7 +78,8 @@ pub fn resolve_engine_for_run(
                     None
                 },
             )
-            .with_model_override(model_override.clone()),
+            .with_model_override(model_override.clone())
+            .with_account_override(account_override.clone()),
         )
     } else {
         None
@@ -65,7 +88,12 @@ pub fn resolve_engine_for_run(
     let engine = if let Some(router) = &model_router {
         router.select("planner", false)?
     } else {
-        agent_engine::configured_engine(config, &engine_name, model_override.as_deref())?
+        agent_engine::configured_engine_with_account(
+            config,
+            &engine_name,
+            model_override.as_deref(),
+            account_override.as_deref(),
+        )?
     };
 
     let model = model_override.or_else(|| {
@@ -89,6 +117,7 @@ pub struct ModelRouter {
     config: EnginesConfig,
     pinned: Option<String>,
     model_override: Option<String>,
+    account_override: Option<String>,
 }
 
 impl ModelRouter {
@@ -97,11 +126,17 @@ impl ModelRouter {
             config,
             pinned,
             model_override: None,
+            account_override: None,
         }
     }
 
     pub fn with_model_override(mut self, model: Option<String>) -> Self {
         self.model_override = model.filter(|m| !m.trim().is_empty());
+        self
+    }
+
+    pub fn with_account_override(mut self, account: Option<String>) -> Self {
+        self.account_override = account.filter(|a| !a.trim().is_empty());
         self
     }
 
@@ -136,7 +171,12 @@ impl ModelRouter {
                 continue;
             }
             let effective_model = self.model_override.as_deref();
-            match agent_engine::configured_engine(&self.config, alias, effective_model) {
+            match agent_engine::configured_engine_with_account(
+                &self.config,
+                alias,
+                effective_model,
+                self.account_override.as_deref(),
+            ) {
                 Ok(engine) => {
                     tracing::info!(
                         work_type,

@@ -70,8 +70,10 @@ pub mod prelude {
     pub use agent_engine::{
         api::OpenAiCompatibleEngine, cli::AntigravityEngine, cli::ClaudeCodeEngine,
         cli::CodexEngine, cli::GenericCliEngine, config::EnginesConfig, config::SingleEngineConfig,
-        configured_engine, discover_models, router::EngineRouter, ComputeEngine, EngineInput,
-        EngineKind, EngineModelsReport, EngineOutput, ModelInfo,
+        configured_engine, configured_engine_with_account, configured_engine_with_registry,
+        discover_models, router::EngineRouter, AccountProfile, AccountProvider, AccountStatusInfo,
+        AccountsRegistry, ComputeEngine, EngineInput, EngineKind, EngineModelsReport, EngineOutput,
+        ModelInfo, ProviderAccountsSnapshot, ResolvedAccount, ACCOUNTS_FILE_ENV,
     };
     pub use agent_memory::{
         provider_for_engine_name, DurableMemoryStore, HindsightBanks, HindsightClient,
@@ -83,7 +85,8 @@ pub mod prelude {
         classify_shell_error, enforce_runtime_output_contract, execute_grounding_gate_node,
         execute_refinement_node, failure_signature, filter_sandbox_env_whitelist,
         is_sandbox_env_allowed, normalize_signature_text, resolve_engine_and_model,
-        resolve_engine_for_run, verify_sandbox_plan, AgentSupervisor, ArtifactEvaluator,
+        resolve_engine_for_run, resolve_engine_for_run_with_account, verify_sandbox_plan,
+        AgentSupervisor, ArtifactEvaluator,
         ArtifactRefiner, AutoJudge, AutoJudgeConfig, AutonomousOodaLoop, CandidateScorecard,
         CoordinateBotsRequest, CoordinationBatchResult, CoordinationContext, CoordinationReplyMode,
         EngineArtifactRefiner, EngineCriticPanel, EngineSelection, ExecutionLoopConfig,

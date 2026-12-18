@@ -561,3 +561,98 @@ async fn mission_history_persistence_and_git_diff_capture_work() -> Result<(), B
     let _ = std::fs::remove_dir_all(&dir);
     Ok(())
 }
+
+#[tokio::test]
+async fn desktop_local_and_daemon_account_switching_round_trip(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let ws = make_temp_workspace("desktop_accounts")?;
+    let reg_file = ws.join("accounts.toml");
+    let prev = std::env::var(agent_engine::ACCOUNTS_FILE_ENV).ok();
+    std::env::set_var(agent_engine::ACCOUNTS_FILE_ENV, &reg_file);
+
+    // Local SDK operations
+    let claude_dir = ws.join("claude-work").to_string_lossy().into_owned();
+    let add_evs = local_ops::add_account(
+        &ws,
+        "claude",
+        "work",
+        Some(&claude_dir),
+        Some("Work Sub"),
+        true,
+    )
+    .await;
+    assert!(add_evs
+        .iter()
+        .any(|e| matches!(e, BackendEvent::StatusMessage { ok: true, .. })));
+    let BackendEvent::AccountsLoaded(views) = local_ops::refresh_accounts(false).await else {
+        panic!("expected AccountsLoaded");
+    };
+    let claude_view = views.iter().find(|v| v.provider == "claude").unwrap();
+    assert_eq!(claude_view.active.as_deref(), Some("work"));
+    assert_eq!(claude_view.accounts.len(), 1);
+
+    let sw_evs = local_ops::switch_account(&ws, "claude", None).await;
+    assert!(sw_evs.iter().any(|e| matches!(
+        e,
+        BackendEvent::AccountsLoaded(v)
+            if v.iter().find(|p| p.provider == "claude").and_then(|p| p.active.as_deref()).is_none()
+    )));
+
+    // Daemon REST operations via ephemeral local server
+    let bus = InterAgentBus::new(16);
+    let task_store = Arc::new(SqliteTaskStore::memory()?);
+    let task_service = Arc::new(TaskService::new(task_store, &ws, 2, None, None));
+    let app = build_app(
+        AppState {
+            supervisor: Arc::new(AgentSupervisor::new(bus.clone())),
+            bus,
+            workspace: ws.to_string_lossy().into_owned(),
+            task_service,
+            metrics: Arc::new(agent_server::ResilientMetricsService::default()),
+        },
+        AuthState::new(Arc::new("desktop-secret".into()), Vec::new()),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+    let addr = listener.local_addr()?;
+    let server = tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+
+    let client = reqwest::Client::new();
+    let dcfg = DaemonConfig {
+        base_url: format!("http://{addr}"),
+        api_token: "desktop-secret".into(),
+    };
+    let codex_dir = ws.join("codex-personal").to_string_lossy().into_owned();
+    let d_add = daemon::add_account(
+        &client,
+        &dcfg,
+        "codex",
+        "personal",
+        Some(&codex_dir),
+        Some("Personal"),
+        true,
+    )
+    .await;
+    assert!(d_add
+        .iter()
+        .any(|e| matches!(e, BackendEvent::StatusMessage { ok: true, .. })));
+    let d_list = daemon::refresh_accounts(&client, &dcfg, false).await;
+    assert!(d_list.iter().any(|e| matches!(
+        e,
+        BackendEvent::AccountsLoaded(v)
+            if v.iter().find(|p| p.provider == "codex").and_then(|p| p.active.as_deref()) == Some("personal")
+    )));
+    let d_rm = daemon::remove_account(&client, &dcfg, "codex", "personal").await;
+    assert!(d_rm
+        .iter()
+        .any(|e| matches!(e, BackendEvent::StatusMessage { ok: true, .. })));
+
+    server.abort();
+    match prev {
+        Some(v) => std::env::set_var(agent_engine::ACCOUNTS_FILE_ENV, v),
+        None => std::env::remove_var(agent_engine::ACCOUNTS_FILE_ENV),
+    }
+    let _ = std::fs::remove_dir_all(&ws);
+    Ok(())
+}

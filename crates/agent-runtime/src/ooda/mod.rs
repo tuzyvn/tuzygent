@@ -9,7 +9,10 @@ pub use decomposition::GoalDecomposer;
 pub use execution::{
     QueueExecutionOutcome, SubtaskExecutor, MAX_SUBTASK_RETRIES, MAX_TOTAL_REMEDIATIONS,
 };
-pub use routing::{resolve_engine_and_model, resolve_engine_for_run, EngineSelection, ModelRouter};
+pub use routing::{
+    resolve_engine_and_model, resolve_engine_for_run, resolve_engine_for_run_with_account,
+    EngineSelection, ModelRouter,
+};
 
 pub const OODA_PHASE_OBSERVE: &str = "Observe";
 pub const OODA_PHASE_ORIENT: &str = "Orient";

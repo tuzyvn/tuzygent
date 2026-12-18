@@ -340,6 +340,9 @@ pub struct RunOptions {
     /// Explicit project identifier used to isolate Hindsight project/persona memory banks.
     #[arg(long, value_name = "ID")]
     pub project_id: Option<String>,
+    /// Override active subscription account name for `codex` or `claude` (or `default`).
+    #[arg(long, value_name = "ACCOUNT")]
+    pub account: Option<String>,
 }
 
 impl Default for RunOptions {
@@ -353,6 +356,7 @@ impl Default for RunOptions {
             summary_json: false,
             model: None,
             project_id: None,
+            account: None,
         }
     }
 }
@@ -424,6 +428,14 @@ pub enum Commands {
         /// Also load and display supported/available models for each engine
         #[arg(long)]
         models: bool,
+        /// Override subscription account when running `--test` (`codex` or `claude`)
+        #[arg(long, value_name = "ACCOUNT")]
+        account: Option<String>,
+    },
+    /// Manage isolated subscription accounts for Codex and Claude Code
+    Accounts {
+        #[command(subcommand)]
+        action: AccountAction,
     },
     /// Load and list supported/configured models across engines
     Models {
@@ -482,6 +494,88 @@ pub enum Commands {
     Rig {
         #[command(subcommand)]
         action: RigAction,
+    },
+}
+
+#[derive(Subcommand, Debug, Clone)]
+pub enum AccountAction {
+    /// List configured subscription accounts for Codex and Claude Code
+    List {
+        /// Filter by provider (`codex` or `claude`)
+        #[arg(short, long)]
+        provider: Option<String>,
+        /// Probe CLI auth status for each account (may invoke `codex`/`claude`)
+        #[arg(long)]
+        probe: bool,
+        /// Output JSON for automation
+        #[arg(long)]
+        json: bool,
+    },
+    /// Register an isolated subscription account profile
+    Add {
+        /// Provider (`codex` or `claude`)
+        provider: String,
+        /// Short account identifier (e.g. `work`, `personal`)
+        name: String,
+        /// Optional custom directory (defaults to ~/.tuzygent/accounts/<provider>/<name>)
+        #[arg(long)]
+        dir: Option<PathBuf>,
+        /// Optional display label
+        #[arg(long)]
+        label: Option<String>,
+        /// Immediately switch this provider to the new account
+        #[arg(long)]
+        activate: bool,
+    },
+    /// Switch the active subscription account for a provider (use `default` to clear)
+    #[command(alias = "switch")]
+    Use {
+        /// Provider (`codex` or `claude`)
+        provider: String,
+        /// Account name or `default`
+        name: String,
+    },
+    /// Sign in interactively inside the account's isolated directory
+    Login {
+        /// Provider (`codex` or `claude`)
+        provider: String,
+        /// Account name (defaults to active account or system default)
+        name: Option<String>,
+        /// Codex only: pass `--device-auth`
+        #[arg(long)]
+        device_auth: bool,
+        /// Claude only: prefill `--email <addr>`
+        #[arg(long)]
+        email: Option<String>,
+        /// Claude only: pass `--sso` instead of `--claudeai`
+        #[arg(long)]
+        sso: bool,
+    },
+    /// Sign out of an account's isolated directory
+    Logout {
+        /// Provider (`codex` or `claude`)
+        provider: String,
+        /// Account name (defaults to active account or system default)
+        name: Option<String>,
+    },
+    /// Probe live CLI authentication status for registered accounts
+    Status {
+        /// Filter by provider (`codex` or `claude`)
+        #[arg(short, long)]
+        provider: Option<String>,
+        /// Output JSON for automation
+        #[arg(long)]
+        json: bool,
+    },
+    /// Unregister an account profile (pass `--purge` to delete managed directory)
+    Remove {
+        /// Provider (`codex` or `claude`)
+        provider: String,
+        /// Account name
+        name: String,
+        /// Delete the managed directory under ~/.tuzygent/accounts/
+        #[arg(long)]
+        purge: bool,
     },
 }
 
@@ -729,5 +823,40 @@ mod tests {
             },
         };
         assert!(valid_run.validate().is_ok());
+    }
+
+    #[test]
+    fn test_accounts_and_run_account_flag_parse() {
+        let parsed = Cli::try_parse_resilient([
+            "agent-ctl",
+            "run",
+            "--agent-id",
+            "coder",
+            "--goal",
+            "test",
+            "--account",
+            "work",
+        ])
+        .expect("run --account should parse");
+        match parsed.command {
+            Commands::Run { options, .. } => assert_eq!(options.account.as_deref(), Some("work")),
+            other => panic!("unexpected command: {other:?}"),
+        }
+
+        for argv in [
+            vec!["agent-ctl", "accounts", "list", "--provider", "codex", "--json"],
+            vec!["agent-ctl", "accounts", "add", "claude", "work", "--label", "Work", "--activate"],
+            vec!["agent-ctl", "accounts", "use", "codex", "personal"],
+            vec!["agent-ctl", "accounts", "switch", "claude", "default"],
+            vec!["agent-ctl", "accounts", "login", "codex", "work", "--device-auth"],
+            vec!["agent-ctl", "accounts", "logout", "claude", "work"],
+            vec!["agent-ctl", "accounts", "status", "--provider", "claude"],
+            vec!["agent-ctl", "accounts", "remove", "codex", "work", "--purge"],
+        ] {
+            assert!(
+                Cli::try_parse_resilient(argv).is_ok(),
+                "failed to parse accounts subcommand"
+            );
+        }
     }
 }

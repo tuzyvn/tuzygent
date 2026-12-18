@@ -1,3 +1,4 @@
+pub mod accounts;
 pub mod agent;
 pub mod benchmark;
 pub mod demo;
@@ -65,7 +66,9 @@ pub async fn run_command(cli: Cli) -> anyhow::Result<()> {
             test,
             model,
             models,
-        } => engines::handle(workspace, test, model, models, engines_config).await?,
+            account,
+        } => engines::handle(workspace, test, model, models, engines_config, account).await?,
+        Commands::Accounts { action } => accounts::handle(action).await?,
         Commands::Models {
             workspace,
             engines_config,

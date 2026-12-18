@@ -34,6 +34,7 @@ impl TuzygentDesktopApp {
         backend.send(BackendCommand::RefreshMissions);
         backend.send(BackendCommand::RefreshTasks { filter_status: "all".into() });
         backend.send(BackendCommand::RefreshEngines);
+        backend.send(BackendCommand::RefreshAccounts { probe: false });
         backend.send(BackendCommand::RefreshPersonas);
         backend.send(BackendCommand::RefreshRig);
         backend.send(BackendCommand::WorkflowBuildPaperOrchestra {
@@ -101,6 +102,9 @@ impl TuzygentDesktopApp {
                 BackendEvent::EnginesLoaded { entries, sandbox_driver } => {
                     self.state.engines = entries;
                     self.state.sandbox_driver = sandbox_driver;
+                }
+                BackendEvent::AccountsLoaded(accounts) => {
+                    self.state.accounts = accounts;
                 }
                 BackendEvent::EngineProbeResult(out) => self.state.probe_output = out,
                 BackendEvent::SandboxCheckResult(rep) => self.state.sandbox_report = Some(rep),
@@ -173,6 +177,7 @@ impl TuzygentDesktopApp {
                         self.backend.send(BackendCommand::RefreshOverview);
                         self.backend.send(BackendCommand::RefreshTasks { filter_status: "all".into() });
                         self.backend.send(BackendCommand::RefreshEngines);
+                        self.backend.send(BackendCommand::RefreshAccounts { probe: false });
                     } else {
                         self.state.mode = ConnectionMode::Local;
                     }

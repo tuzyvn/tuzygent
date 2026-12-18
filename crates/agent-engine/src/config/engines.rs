@@ -15,6 +15,8 @@ pub struct SingleEngineConfig {
     pub base_url: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub credential_profile: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account: Option<String>,
     pub interactive_fallback: Option<String>,
     pub output_parser: Option<String>,
     #[serde(default)]
@@ -66,6 +68,7 @@ impl Default for EnginesConfig {
                 model: None,
                 base_url: None,
                 credential_profile: None,
+                account: None,
                 interactive_fallback: Some("tmux".to_string()),
                 output_parser: Some("json_stream".to_string()),
                 env: HashMap::new(),
@@ -87,6 +90,7 @@ impl Default for EnginesConfig {
                 model: None,
                 base_url: None,
                 credential_profile: None,
+                account: None,
                 interactive_fallback: Some("tmux".to_string()),
                 output_parser: Some("json".to_string()),
                 env: HashMap::new(),
@@ -103,6 +107,7 @@ impl Default for EnginesConfig {
                 model: None,
                 base_url: None,
                 credential_profile: None,
+                account: None,
                 interactive_fallback: None,
                 output_parser: Some("codex_jsonl".into()),
                 env: HashMap::new(),

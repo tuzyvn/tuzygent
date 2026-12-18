@@ -274,6 +274,53 @@ async fn dispatch_cmd(
             ConnectionMode::Local => vec![local_ops::refresh_engines(ws)],
             ConnectionMode::Daemon => vec![daemon::refresh_engines_and_models(cli, dcfg).await],
         },
+        BackendCommand::RefreshAccounts { probe } => match mode {
+            ConnectionMode::Local => vec![local_ops::refresh_accounts(probe).await],
+            ConnectionMode::Daemon => daemon::refresh_accounts(cli, dcfg, probe).await,
+        },
+        BackendCommand::SwitchAccount { provider, name } => match mode {
+            ConnectionMode::Local => {
+                local_ops::switch_account(ws, &provider, name.as_deref()).await
+            }
+            ConnectionMode::Daemon => {
+                daemon::switch_account(cli, dcfg, &provider, name.as_deref()).await
+            }
+        },
+        BackendCommand::AddAccount {
+            provider,
+            name,
+            config_dir,
+            label,
+            activate,
+        } => match mode {
+            ConnectionMode::Local => {
+                local_ops::add_account(
+                    ws,
+                    &provider,
+                    &name,
+                    config_dir.as_deref(),
+                    label.as_deref(),
+                    activate,
+                )
+                .await
+            }
+            ConnectionMode::Daemon => {
+                daemon::add_account(
+                    cli,
+                    dcfg,
+                    &provider,
+                    &name,
+                    config_dir.as_deref(),
+                    label.as_deref(),
+                    activate,
+                )
+                .await
+            }
+        },
+        BackendCommand::RemoveAccount { provider, name } => match mode {
+            ConnectionMode::Local => local_ops::remove_account(ws, &provider, &name).await,
+            ConnectionMode::Daemon => daemon::remove_account(cli, dcfg, &provider, &name).await,
+        },
         BackendCommand::ProbeEngine { engine, prompt, route_hint } => local_ops::probe_engine(ws, &engine, &prompt, &route_hint).await,
         BackendCommand::RunSandboxCheck { mutation } => vec![local_ops::run_sandbox_check(ws, mutation)],
         BackendCommand::RefreshMemory { project, persona, query } => vec![local_ops::refresh_memory(ws, &project, &persona, &query).await],

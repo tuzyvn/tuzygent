@@ -88,6 +88,36 @@ impl SandboxConfig {
         scoped
     }
 
+    /// Scope sandbox mounts and env whitelist for `engine` and an optional subscription `account_dir`.
+    pub fn for_engine_with_account(
+        &self,
+        engine: Option<&agent_engine::EngineKind>,
+        account_dir: Option<&std::path::Path>,
+    ) -> Self {
+        let mut scoped = self.for_engine(engine);
+        if let (Some(kind), Some(dir)) = (engine, account_dir) {
+            if let Some(provider) = agent_engine::AccountProvider::from_engine_kind(kind) {
+                let target = provider.sandbox_target_dir();
+                let target_prefix = format!("{target}/");
+                scoped.ro_credentials.retain(|mount| {
+                    mount.target != target && !mount.target.starts_with(&target_prefix)
+                });
+                scoped.ro_credentials.push(CredentialMount {
+                    source: dir.to_string_lossy().into_owned(),
+                    target: target.to_string(),
+                    readonly: false,
+                    engines: vec![provider.as_str().to_string()],
+                });
+                let env_var = provider.env_var_name();
+                let api_vars = provider.api_key_env_vars();
+                scoped
+                    .env_whitelist
+                    .retain(|name| name != env_var && !api_vars.contains(&name.as_str()));
+            }
+        }
+        scoped
+    }
+
     /// Refuse the host driver unless the operator explicitly acknowledged it.
     ///
     /// An acknowledged host driver logs one warning per process: commands then
@@ -227,5 +257,44 @@ mod engine_scope_tests {
 
         assert!(targets(Some(&EngineKind::Generic("probe".into()))).is_empty());
         assert!(targets(None).is_empty());
+    }
+
+    #[test]
+    fn account_dir_replaces_default_mount_and_strips_api_keys_in_sandbox() {
+        let mut config = SandboxConfig::default();
+        config.env_whitelist.push("CODEX_HOME".into());
+        config.env_whitelist.push("CLAUDE_CONFIG_DIR".into());
+        let codex_dir = std::path::PathBuf::from("/tmp/codex-work");
+        let claude_dir = std::path::PathBuf::from("/tmp/claude-work");
+
+        // Unchanged when account_dir is None
+        let plain_codex = config.for_engine_with_account(Some(&EngineKind::Codex), None);
+        assert_eq!(plain_codex.ro_credentials.len(), 1);
+        assert_eq!(plain_codex.ro_credentials[0].target, "/root/.codex/auth.json");
+        assert!(plain_codex.ro_credentials[0].readonly);
+
+        // Replaced rw mount + stripped CODEX_HOME & API keys for Codex account
+        let scoped_codex =
+            config.for_engine_with_account(Some(&EngineKind::Codex), Some(&codex_dir));
+        assert_eq!(scoped_codex.ro_credentials.len(), 1);
+        assert_eq!(scoped_codex.ro_credentials[0].source, "/tmp/codex-work");
+        assert_eq!(scoped_codex.ro_credentials[0].target, "/root/.codex");
+        assert!(!scoped_codex.ro_credentials[0].readonly);
+        assert!(!scoped_codex
+            .env_whitelist
+            .iter()
+            .any(|v| v == "CODEX_HOME" || v == "CODEX_API_KEY" || v == "OPENAI_API_KEY"));
+
+        // Replaced rw mount + stripped CLAUDE_CONFIG_DIR & ANTHROPIC_API_KEY for Claude account
+        let scoped_claude =
+            config.for_engine_with_account(Some(&EngineKind::ClaudeCode), Some(&claude_dir));
+        assert_eq!(scoped_claude.ro_credentials.len(), 1);
+        assert_eq!(scoped_claude.ro_credentials[0].source, "/tmp/claude-work");
+        assert_eq!(scoped_claude.ro_credentials[0].target, "/root/.claude");
+        assert!(!scoped_claude.ro_credentials[0].readonly);
+        assert!(!scoped_claude
+            .env_whitelist
+            .iter()
+            .any(|v| v == "CLAUDE_CONFIG_DIR" || v == "ANTHROPIC_API_KEY"));
     }
 }

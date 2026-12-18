@@ -1,3 +1,4 @@
+pub mod accounts;
 pub mod agents;
 pub mod dashboard;
 pub mod engines;
@@ -7,6 +8,7 @@ pub mod tasks;
 pub mod workflows;
 pub mod ws;
 
+pub use accounts::*;
 pub use agents::*;
 pub use dashboard::*;
 pub use engines::*;

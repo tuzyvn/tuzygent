@@ -56,6 +56,12 @@ pub fn build_app(state: AppState, auth: AuthState) -> Router {
         .route("/api/v1/engines", get(list_engines_handler))
         .route("/api/v1/models", get(list_models_handler))
         .route(
+            "/api/v1/accounts",
+            get(list_accounts_handler).post(add_account_handler),
+        )
+        .route("/api/v1/accounts/switch", post(switch_account_handler))
+        .route("/api/v1/accounts/remove", post(remove_account_handler))
+        .route(
             "/api/v1/agents",
             get(list_agents_handler).post(create_agent_handler),
         )

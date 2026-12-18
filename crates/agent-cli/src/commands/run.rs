@@ -291,17 +291,28 @@ pub async fn execute(args: RunArgs) -> Result<RunOutcome, RunFailure> {
         }
     }
 
-    let selection = agent_runtime::resolve_engine_for_run(
+    let selection = agent_runtime::resolve_engine_for_run_with_account(
         &config,
         (!engine.trim().is_empty()).then_some(engine.as_str()),
         options.model.as_deref(),
+        options.account.as_deref(),
         &persona_defaults,
     )
     .map_err(|e| RunFailure::usage(e.to_string()))?;
     let engine_label = selection.engine.engine_kind().to_string();
     let reported_model = selection.model.clone();
+    let account_suffix = selection
+        .engine
+        .account_name()
+        .map(|acc| format!(", account: {acc}"))
+        .unwrap_or_default();
     if let Some(ref model) = reported_model {
-        println!("⚡ Using engine: {engine_label} (model: {model})");
+        println!("⚡ Using engine: {engine_label} (model: {model}{account_suffix})");
+    } else if !account_suffix.is_empty() {
+        println!(
+            "⚡ Using engine: {engine_label} ({})",
+            account_suffix.trim_start_matches(", ")
+        );
     } else {
         println!("⚡ Using engine: {engine_label}");
     }

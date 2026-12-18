@@ -227,6 +227,33 @@ pub struct EngineEntry {
     pub detail: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AccountEntry {
+    pub name: String,
+    #[serde(default)]
+    pub label: Option<String>,
+    pub config_dir: String,
+    pub is_active: bool,
+    pub has_local_credentials: bool,
+    #[serde(default)]
+    pub logged_in: Option<bool>,
+    #[serde(default)]
+    pub email: Option<String>,
+    #[serde(default)]
+    pub cli_status: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProviderAccountsView {
+    pub provider: String,
+    #[serde(default)]
+    pub active: Option<String>,
+    #[serde(default)]
+    pub default_dir: Option<String>,
+    #[serde(default)]
+    pub accounts: Vec<AccountEntry>,
+}
+
 #[derive(Debug, Clone)]
 pub struct PersonaEntry {
     pub folder: String,

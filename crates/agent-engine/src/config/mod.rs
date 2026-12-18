@@ -23,6 +23,7 @@ mod tests {
             model: Some("model-v1".into()),
             base_url: None,
             credential_profile: None,
+            account: None,
             interactive_fallback: Some("tmux".into()),
             output_parser: Some("json".into()),
             env: [("MODE".into(), "safe".into())].into(),

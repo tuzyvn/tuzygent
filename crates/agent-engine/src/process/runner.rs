@@ -1,7 +1,7 @@
 //! Process execution and lifecycle management with process group supervision.
 
 use super::{
-    builder::{command, timeout},
+    builder::{command_with_env_removes, timeout},
     stream::{read_stream, DEFAULT_MAX_OUTPUT_BYTES},
 };
 use crate::{EngineError, EngineInput, StreamCallback};
@@ -160,6 +160,17 @@ pub async fn run_command(
     env: &HashMap<String, String>,
     callback: Option<StreamCallback>,
 ) -> Result<std::process::Output, EngineError> {
+    run_command_with_env_removes(input, binary, args, env, &[], callback).await
+}
+
+pub async fn run_command_with_env_removes(
+    input: &EngineInput,
+    binary: &str,
+    args: &[String],
+    env: &HashMap<String, String>,
+    env_removes: &[&str],
+    callback: Option<StreamCallback>,
+) -> Result<std::process::Output, EngineError> {
     if binary.trim().is_empty() {
         return Err(EngineError::ProcessFailed(
             "Command binary cannot be empty".to_string(),
@@ -176,7 +187,7 @@ pub async fn run_command(
         Some(bytes) => bytes,
     };
     let result = run_process_with_limit(
-        command(input, binary, args, env),
+        command_with_env_removes(input, binary, args, env, env_removes),
         timeout(input),
         callback,
         limit,

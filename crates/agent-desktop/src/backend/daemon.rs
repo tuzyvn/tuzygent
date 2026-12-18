@@ -1,5 +1,5 @@
 use crate::messages::BackendEvent;
-use crate::model::{DaemonConfig, EngineEntry, OverviewSnapshot};
+use crate::model::{DaemonConfig, EngineEntry, OverviewSnapshot, ProviderAccountsView};
 use agent_domain::Priority;
 use agent_domain::Task;
 use serde_json::{json, Value};
@@ -227,4 +227,116 @@ pub async fn refresh_engines_and_models(client: &reqwest::Client, cfg: &DaemonCo
         entries,
         sandbox_driver: "daemon-managed".into(),
     }
+}
+
+fn parse_accounts_response(val: Value) -> Result<Vec<ProviderAccountsView>, String> {
+    let arr = val
+        .get("providers")
+        .cloned()
+        .unwrap_or_else(|| Value::Array(Vec::new()));
+    serde_json::from_value::<Vec<ProviderAccountsView>>(arr)
+        .map_err(|e| format!("Decode accounts lỗi: {e}"))
+}
+
+pub async fn refresh_accounts(
+    client: &reqwest::Client,
+    cfg: &DaemonConfig,
+    probe: bool,
+) -> Vec<BackendEvent> {
+    let url = format!("{}/api/v1/accounts?probe={probe}", base(cfg));
+    match authed_get(client, cfg, &url).send().await {
+        Ok(resp) => match read_json(resp).await.and_then(parse_accounts_response) {
+            Ok(views) => vec![BackendEvent::AccountsLoaded(views)],
+            Err(e) => vec![BackendEvent::StatusMessage { ok: false, text: e }],
+        },
+        Err(e) => vec![BackendEvent::StatusMessage {
+            ok: false,
+            text: format!("HTTP accounts lỗi: {e}"),
+        }],
+    }
+}
+
+async fn post_account_mutation(
+    client: &reqwest::Client,
+    cfg: &DaemonConfig,
+    path: &str,
+    body: Value,
+    ok_msg: String,
+) -> Vec<BackendEvent> {
+    let url = format!("{}{path}", base(cfg));
+    match authed_post(client, cfg, &url).json(&body).send().await {
+        Ok(resp) => match read_json(resp).await.and_then(parse_accounts_response) {
+            Ok(views) => vec![
+                BackendEvent::StatusMessage { ok: true, text: ok_msg },
+                BackendEvent::AccountsLoaded(views),
+                refresh_engines_and_models(client, cfg).await,
+            ],
+            Err(e) => vec![BackendEvent::StatusMessage { ok: false, text: e }],
+        },
+        Err(e) => vec![BackendEvent::StatusMessage {
+            ok: false,
+            text: format!("HTTP account mutation lỗi: {e}"),
+        }],
+    }
+}
+
+pub async fn switch_account(
+    client: &reqwest::Client,
+    cfg: &DaemonConfig,
+    provider: &str,
+    name: Option<&str>,
+) -> Vec<BackendEvent> {
+    let label = name
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("mặc định hệ thống");
+    post_account_mutation(
+        client,
+        cfg,
+        "/api/v1/accounts/switch",
+        json!({ "provider": provider, "name": name }),
+        format!("Đã chuyển tài khoản {provider} sang: {label}"),
+    )
+    .await
+}
+
+pub async fn add_account(
+    client: &reqwest::Client,
+    cfg: &DaemonConfig,
+    provider: &str,
+    name: &str,
+    config_dir: Option<&str>,
+    label: Option<&str>,
+    activate: bool,
+) -> Vec<BackendEvent> {
+    post_account_mutation(
+        client,
+        cfg,
+        "/api/v1/accounts",
+        json!({
+            "provider": provider,
+            "name": name,
+            "config_dir": config_dir,
+            "label": label,
+            "activate": activate,
+        }),
+        format!("Đã thêm tài khoản {provider}: {}", name.trim()),
+    )
+    .await
+}
+
+pub async fn remove_account(
+    client: &reqwest::Client,
+    cfg: &DaemonConfig,
+    provider: &str,
+    name: &str,
+) -> Vec<BackendEvent> {
+    post_account_mutation(
+        client,
+        cfg,
+        "/api/v1/accounts/remove",
+        json!({ "provider": provider, "name": name, "purge": false }),
+        format!("Đã xóa tài khoản {provider}: {}", name.trim()),
+    )
+    .await
 }

@@ -1,7 +1,7 @@
 use crate::model::{
-    ConnectionMode, CoordinateResultView, DaemonConfig, EngineEntry,
-    GroundingLabResult, GuardrailCheckResult, LiveEventEntry, MissionMessage, MissionMode, NavTab,
-    OverviewSnapshot, PersonaEntry, RefinementLabResult, SubagentTargetEntry,
+    ConnectionMode, CoordinateResultView, DaemonConfig, EngineEntry, GroundingLabResult,
+    GuardrailCheckResult, LiveEventEntry, MissionMessage, MissionMode, NavTab, OverviewSnapshot,
+    PersonaEntry, ProviderAccountsView, RefinementLabResult, SubagentTargetEntry,
 };
 use crate::theme::OmarchyPalette;
 use agent_domain::{Priority, Task, TaskCheckpoint, TaskResult};
@@ -103,6 +103,11 @@ pub struct UiState {
 
     pub engines: Vec<EngineEntry>,
     pub sandbox_driver: String,
+    pub accounts: Vec<ProviderAccountsView>,
+    pub new_account_provider_idx: usize,
+    pub new_account_name: String,
+    pub new_account_label: String,
+    pub new_account_dir: String,
     pub probe_engine: String,
     pub probe_route_hint: String,
     pub probe_prompt: String,
@@ -241,6 +246,11 @@ impl UiState {
             refine_result: None,
             engines: Vec::new(),
             sandbox_driver: "unknown".to_string(),
+            accounts: Vec::new(),
+            new_account_provider_idx: 0,
+            new_account_name: String::new(),
+            new_account_label: String::new(),
+            new_account_dir: String::new(),
             probe_engine: "mock".to_string(),
             probe_route_hint: "reasoning".to_string(),
             probe_prompt: "Tóm tắt trạng thái workspace hiện tại bằng 2 câu ngắn.".to_string(),

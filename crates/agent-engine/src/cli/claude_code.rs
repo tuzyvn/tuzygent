@@ -12,6 +12,8 @@ pub struct ClaudeCodeEngine {
     /// Passed as `--permission-mode`. `None` keeps Claude Code's default, which
     /// refuses file edits in `-p` mode.
     pub permission_mode: Option<String>,
+    pub account_name: Option<String>,
+    pub account_dir: Option<std::path::PathBuf>,
 }
 
 fn resolve_claude_binary(binary_path: Option<String>) -> String {
@@ -55,6 +57,8 @@ impl ClaudeCodeEngine {
             model,
             env_vars: HashMap::new(),
             permission_mode: None,
+            account_name: None,
+            account_dir: None,
         }
     }
 
@@ -65,6 +69,12 @@ impl ClaudeCodeEngine {
 
     pub fn with_env(mut self, env: HashMap<String, String>) -> Self {
         self.env_vars = env;
+        self
+    }
+
+    pub fn with_account(mut self, name: String, dir: std::path::PathBuf) -> Self {
+        self.account_name = Some(name);
+        self.account_dir = Some(dir);
         self
     }
 }
@@ -111,9 +121,21 @@ impl ComputeEngine for ClaudeCodeEngine {
         if let Some(mode) = &self.permission_mode {
             args.extend(["--permission-mode".into(), mode.clone()]);
         }
-        let output =
-            crate::process::run_command(input, &self.binary_path, &args, &self.env_vars, None)
-                .await?;
+        let (effective_env, env_removes) = crate::accounts::prepare_account_env(
+            crate::accounts::AccountProvider::Claude,
+            self.account_dir.as_deref(),
+            &self.env_vars,
+            input.command_sandbox.is_some(),
+        );
+        let output = crate::process::run_command_with_env_removes(
+            input,
+            &self.binary_path,
+            &args,
+            &effective_env,
+            &env_removes,
+            None,
+        )
+        .await?;
 
         let duration = start.elapsed().as_millis();
         let stdout = String::from_utf8_lossy(&output.stdout).to_string();
@@ -153,6 +175,14 @@ impl ComputeEngine for ClaudeCodeEngine {
 
     fn engine_kind(&self) -> EngineKind {
         EngineKind::ClaudeCode
+    }
+
+    fn account_credential_dir(&self) -> Option<std::path::PathBuf> {
+        self.account_dir.clone()
+    }
+
+    fn account_name(&self) -> Option<&str> {
+        self.account_name.as_deref()
     }
 }
 

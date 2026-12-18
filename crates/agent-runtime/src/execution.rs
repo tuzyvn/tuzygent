@@ -225,7 +225,10 @@ impl ExecutionService {
         let engine_kind = engine.engine_kind();
         let s_env = SandboxEnvironment::with_config(
             &self.workspace_dir,
-            self.sandbox_config.for_engine(Some(&engine_kind)),
+            self.sandbox_config.for_engine_with_account(
+                Some(&engine_kind),
+                engine.account_credential_dir().as_deref(),
+            ),
         );
         s_input.command_sandbox = s_env.command_sandbox(workdir);
 

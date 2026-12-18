@@ -84,6 +84,7 @@ Quickstart luôn đặt token, bind `127.0.0.1`, và dùng bubblewrap hoặc doc
 | Tài liệu | Nội dung |
 | :--- | :--- |
 | [INTEGRATION.md](INTEGRATION.md) | Tích hợp vào dự án khác: CLI, REST, SDK, MCP |
+| [ACCOUNTS.md](ACCOUNTS.md) | Quản lý & chuyển đổi tài khoản subscription cho Codex và Claude Code |
 | [docs/index.html](docs/index.html) | Trang tài liệu HTML giao diện light theme tổng hợp kiến trúc &amp; API Core |
 | [HINDSIGHT_INTEGRATION.md](HINDSIGHT_INTEGRATION.md) | Bộ nhớ dài hạn Hindsight 3 tầng (`Shared` / `Project` / `Persona`) qua `hindsight-embed` |
 | [HARNESS.md](HARNESS.md) | Vòng nghiên cứu và benchmark |
@@ -197,6 +198,7 @@ Công khai, không cần token: `GET /health`, `GET /`, `GET /dashboard`, `GET /
 | :--- | :--- |
 | `GET /health` | Liveness |
 | `GET /api/v1/engines` | Engine đã nạp và sandbox |
+| `GET /api/v1/accounts`, `POST /api/v1/accounts`, `POST /api/v1/accounts/switch`, `POST /api/v1/accounts/remove` | Quản lý và chuyển đổi tài khoản subscription (`codex`, `claude`) trong `~/.tuzygent/accounts.toml` |
 | `GET /api/v1/agents`, `POST /api/v1/agents` | Danh sách và đăng ký agent trong RAM của daemon |
 | `POST /api/v1/tasks/run` | Chạy OODA trong request rồi trả kết quả. JSON: `agent_id`, `goal`, và tuỳ chọn `engine`, `sandbox`, `persona_path` |
 | `GET /api/v1/tasks`, `POST /api/v1/tasks` | Liệt kê, hoặc nhận task và trả HTTP 202 với `task_id`. JSON submit: `title`, `goal`, tuỳ chọn `priority` (`low`, `normal`, `high`, `critical`) và `engine` |
@@ -254,6 +256,9 @@ agent-ctl update
 ./target/release/agent-ctl engines --workspace . --models
 ./target/release/agent-ctl models --workspace . --engine codex
 ./target/release/agent-ctl engines --test fast_echo
+./target/release/agent-ctl accounts add codex work --activate
+./target/release/agent-ctl accounts login codex work
+./target/release/agent-ctl accounts use codex work
 
 ./target/release/agent-ctl run \
   --agent-id sre-01 \
@@ -275,11 +280,11 @@ agent-ctl update
   --consult
 ```
 
-`run` còn nhận `--workspace` (mặc định `.`), `--engine` (rỗng thì lấy `defaults.engine`), `--sandbox`, `--persona-path`, `--timeout`. `--auto-approve` mặc định bật. `demo-multi-agent` có alias `multi-agent` và `collab`.
+`run` còn nhận `--workspace` (mặc định `.`), `--engine` (rỗng thì lấy `defaults.engine`), `--account` (ghi đè tài khoản subscription `codex`/`claude` hoặc `default`), `--sandbox`, `--persona-path`, `--timeout`. `--auto-approve` mặc định bật. `demo-multi-agent` có alias `multi-agent` và `collab`.
 
 `rig` còn có `up`, `down`, `run`, `snapshot`, `restore`. `--spec` mặc định là thư mục `agents`. `coordinate` giới hạn 1–4 bot, `--depth` mặc định 0, `--max-depth` mặc định 3, `--rework`, `--no-reply`, `--ancestors`, `--engine`.
 
-Lệnh inspect, replay, fork, memory, persona, workflow, MCP stdio và `auth` có trong `--help`.
+Lệnh `accounts` (xem [ACCOUNTS.md](ACCOUNTS.md)), `inspect`, `replay`, `fork`, `memory`, `persona`, `workflow` và MCP stdio có trong `--help`.
 
 ---
 
@@ -364,7 +369,7 @@ args = ["-c", 'printf "%s\n" "[FastEcho Engine]:" "$1"', "fast_echo", "{prompt}"
 output_parser = "raw"
 ```
 
-`[engines.<tên>]` còn nhận `model` và `env`. `run` và `POST /api/v1/tasks/run` dùng driver đã cấu hình cho planner và remediation. Tên engine không có trong cấu hình thì lệnh trả lỗi.
+`[engines.<tên>]` còn nhận `model`, `account` (ghim tên tài khoản subscription cho `codex`/`claude`, xem [ACCOUNTS.md](ACCOUNTS.md)) và `env`. `run` và `POST /api/v1/tasks/run` dùng driver đã cấu hình cho planner và remediation. Tên engine không có trong cấu hình thì lệnh trả lỗi.
 
 `./scripts/bootstrap.sh` dò binary trong `PATH` và mise, ghi `~/.tuzygent/engines.toml`, đồng thời tự cài/cấu hình `hindsight-embed` theo engine mặc định nếu có `uv` (xem [HINDSIGHT_INTEGRATION.md](HINDSIGHT_INTEGRATION.md), bỏ qua bằng `TUZYGENT_SKIP_HINDSIGHT=1`). Script chọn `sandbox_driver = "host"` khi máy không có `bwrap`. File đó không tự bật `allow_host_sandbox`, nên `run` với driver host cần `--dangerously-allow-host` hoặc thêm `[security] allow_host_sandbox = true`.
 

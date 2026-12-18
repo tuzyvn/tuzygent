@@ -1,7 +1,7 @@
 use crate::model::{
-    ConnectionMode, CoordinateResultView, DaemonConfig, EngineEntry,
-    GroundingLabResult, GuardrailCheckResult, LiveEventEntry, MissionMessage, MissionMode,
-    OverviewSnapshot, PersonaEntry, RefinementLabResult, SubagentTargetEntry,
+    ConnectionMode, CoordinateResultView, DaemonConfig, EngineEntry, GroundingLabResult,
+    GuardrailCheckResult, LiveEventEntry, MissionMessage, MissionMode, OverviewSnapshot,
+    PersonaEntry, ProviderAccountsView, RefinementLabResult, SubagentTargetEntry,
 };
 use agent_domain::{Priority, Task, TaskCheckpoint, TaskResult};
 use agent_memory::{MemoryRecord, StructuredLesson};
@@ -82,6 +82,22 @@ pub enum BackendCommand {
         max_rounds: usize,
     },
     RefreshEngines,
+    RefreshAccounts { probe: bool },
+    SwitchAccount {
+        provider: String,
+        name: Option<String>,
+    },
+    AddAccount {
+        provider: String,
+        name: String,
+        config_dir: Option<String>,
+        label: Option<String>,
+        activate: bool,
+    },
+    RemoveAccount {
+        provider: String,
+        name: String,
+    },
     ProbeEngine {
         engine: String,
         prompt: String,
@@ -187,6 +203,7 @@ pub enum BackendEvent {
         entries: Vec<EngineEntry>,
         sandbox_driver: String,
     },
+    AccountsLoaded(Vec<ProviderAccountsView>),
     EngineProbeResult(String),
     SandboxCheckResult(SandboxSelfCheckReport),
     MemoryLoaded {

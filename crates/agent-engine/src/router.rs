@@ -135,6 +135,26 @@ pub fn configured_engine(
     name: &str,
     model_override: Option<&str>,
 ) -> Result<Arc<dyn ComputeEngine>, EngineError> {
+    configured_engine_with_account(config, name, model_override, None)
+}
+
+pub fn configured_engine_with_account(
+    config: &EnginesConfig,
+    name: &str,
+    model_override: Option<&str>,
+    account_override: Option<&str>,
+) -> Result<Arc<dyn ComputeEngine>, EngineError> {
+    let registry = crate::AccountsRegistry::load_default();
+    configured_engine_with_registry(config, name, model_override, account_override, &registry)
+}
+
+pub fn configured_engine_with_registry(
+    config: &EnginesConfig,
+    name: &str,
+    model_override: Option<&str>,
+    account_override: Option<&str>,
+    registry: &crate::AccountsRegistry,
+) -> Result<Arc<dyn ComputeEngine>, EngineError> {
     let name = name.to_lowercase();
     let canonical = match name.as_str() {
         "claude_code" | "claude-code" | "claudecode" => "claude",
@@ -153,16 +173,56 @@ pub fn configured_engine(
         .filter(|model| !model.trim().is_empty())
         .map(str::to_owned)
         .or_else(|| single.and_then(|engine| engine.model.clone()));
+    let requested_account = account_override
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .or_else(|| {
+            single
+                .and_then(|e| e.account.as_deref())
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+        });
+    let env = single.map(|engine| engine.env.clone()).unwrap_or_default();
+
     match kind {
-        "codex" => Ok(Arc::new(crate::CodexEngine::new(binary, model).with_env(
-            single.map(|engine| engine.env.clone()).unwrap_or_default(),
-        ))),
-        "claude" | "claude_code" | "claude-code" => Ok(Arc::new(
-            ClaudeCodeEngine::new(binary, model)
-                .with_permission_mode(single.and_then(|engine| engine.permission_mode.clone())),
-        )),
-        "antigravity" | "agy" => Ok(Arc::new(AntigravityEngine::new(binary, model))),
+        "codex" => {
+            let mut engine = crate::CodexEngine::new(binary, model).with_env(env);
+            let resolved = registry
+                .resolve(crate::AccountProvider::Codex, requested_account)
+                .map_err(EngineError::PolicyRejected)?;
+            if let Some(acc) = resolved {
+                engine = engine.with_account(acc.name, acc.config_dir);
+            }
+            Ok(Arc::new(engine))
+        }
+        "claude" | "claude_code" | "claude-code" => {
+            let mut engine = ClaudeCodeEngine::new(binary, model)
+                .with_permission_mode(single.and_then(|engine| engine.permission_mode.clone()))
+                .with_env(env);
+            let resolved = registry
+                .resolve(crate::AccountProvider::Claude, requested_account)
+                .map_err(EngineError::PolicyRejected)?;
+            if let Some(acc) = resolved {
+                engine = engine.with_account(acc.name, acc.config_dir);
+            }
+            Ok(Arc::new(engine))
+        }
+        "antigravity" | "agy" => {
+            if requested_account.is_some() {
+                return Err(EngineError::PolicyRejected(
+                    "Subscription account switching is only supported for 'codex' and 'claude' (antigravity uses a single OS-keyring session)."
+                        .to_string(),
+                ));
+            }
+            Ok(Arc::new(AntigravityEngine::new(binary, model).with_env(env)))
+        }
         "openai_compatible" => {
+            if requested_account.is_some() {
+                return Err(EngineError::PolicyRejected(
+                    "Subscription account switching is only supported for 'codex' and 'claude' (use credential_profile for openai_compatible)."
+                        .to_string(),
+                ));
+            }
             let engine = crate::OpenAiCompatibleEngine::from_config(
                 single.and_then(|e| e.base_url.as_deref()),
                 single.and_then(|e| e.credential_profile.as_deref()),
@@ -170,13 +230,35 @@ pub fn configured_engine(
             )?;
             Ok(Arc::new(engine))
         }
-        "local" | "omniroute" => Ok(Arc::new(crate::OpenAiCompatibleEngine::new(
-            "http://127.0.0.1:20128/v1",
-            "omniroute",
-            model.as_deref().unwrap_or("local"),
-        ))),
-        "mock" => Ok(Arc::new(crate::MockEngine::new("Mock completed task"))),
+        "local" | "omniroute" => {
+            if requested_account.is_some() {
+                return Err(EngineError::PolicyRejected(
+                    "Subscription account switching is only supported for 'codex' and 'claude'."
+                        .to_string(),
+                ));
+            }
+            Ok(Arc::new(crate::OpenAiCompatibleEngine::new(
+                "http://127.0.0.1:20128/v1",
+                "omniroute",
+                model.as_deref().unwrap_or("local"),
+            )))
+        }
+        "mock" => {
+            if requested_account.is_some() {
+                return Err(EngineError::PolicyRejected(
+                    "Subscription account switching is only supported for 'codex' and 'claude'."
+                        .to_string(),
+                ));
+            }
+            Ok(Arc::new(crate::MockEngine::new("Mock completed task")))
+        }
         "generic" => {
+            if requested_account.is_some() {
+                return Err(EngineError::PolicyRejected(
+                    "Subscription account switching is only supported for 'codex' and 'claude'."
+                        .to_string(),
+                ));
+            }
             let single = single.ok_or_else(|| {
                 EngineError::CliNotFound(format!("Engine {name} has no configuration"))
             })?;

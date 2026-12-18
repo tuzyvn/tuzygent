@@ -6,7 +6,7 @@ use reqwest::redirect::Policy;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::config::{dirs_home, EnginesConfig, SingleEngineConfig};
+use crate::config::{EnginesConfig, SingleEngineConfig};
 
 const PROBE_TIMEOUT: Duration = Duration::from_secs(4);
 
@@ -69,6 +69,7 @@ pub async fn discover_models(
                 interactive_fallback: None,
                 base_url: None,
                 credential_profile: None,
+                account: None,
                 model: None,
                 permission_mode: None,
             };
@@ -123,7 +124,7 @@ async fn discover_single_engine(name: &str, cfg: &SingleEngineConfig) -> EngineM
             }
         }
         "codex" => {
-            let codex_home = codex_home_dir();
+            let codex_home = codex_home_dir_for(cfg.account.as_deref());
             if let Some(home) = &codex_home {
                 let default_model = read_codex_default_model(&home.join("config.toml"));
                 if let Some(def) = &default_model {
@@ -160,8 +161,8 @@ async fn discover_single_engine(name: &str, cfg: &SingleEngineConfig) -> EngineM
             }
         }
         "claude" => {
-            if let Some(home) = dirs_home() {
-                let settings_path = home.join(".claude").join("settings.json");
+            if let Some(home) = claude_home_dir_for(cfg.account.as_deref()) {
+                let settings_path = home.join("settings.json");
                 if let Some(def) = read_claude_default_model(&settings_path) {
                     push_unique_model(
                         &mut models,
@@ -246,13 +247,22 @@ fn canonical_kind(raw: &str) -> &str {
     }
 }
 
-fn codex_home_dir() -> Option<PathBuf> {
-    std::env::var("CODEX_HOME")
-        .ok()
-        .map(|v| v.trim().to_string())
-        .filter(|v| !v.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| dirs_home().map(|h| h.join(".codex")))
+fn codex_home_dir_for(account_override: Option<&str>) -> Option<PathBuf> {
+    if let Ok(Some(acc)) =
+        crate::AccountsRegistry::load_default().resolve(crate::AccountProvider::Codex, account_override)
+    {
+        return Some(acc.config_dir);
+    }
+    crate::AccountProvider::Codex.default_host_dir()
+}
+
+fn claude_home_dir_for(account_override: Option<&str>) -> Option<PathBuf> {
+    if let Ok(Some(acc)) =
+        crate::AccountsRegistry::load_default().resolve(crate::AccountProvider::Claude, account_override)
+    {
+        return Some(acc.config_dir);
+    }
+    crate::AccountProvider::Claude.default_host_dir()
 }
 
 fn read_codex_default_model(path: &Path) -> Option<String> {

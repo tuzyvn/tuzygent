@@ -81,7 +81,7 @@ credential_profile = "TEAM"   # đọc TUZYGENT_TEAM_BASE_URL và TUZYGENT_TEAM_
 model = "model-id"
 ```
 
-**Điều khoản nhà cung cấp.** Engine CLI chỉ là driver cục bộ cho một người dùng. Đừng chia sẻ một đăng nhập thuê bao cho nhiều người, đừng xoay vòng nhiều tài khoản để vượt hạn mức, và đừng bọc đăng nhập thuê bao thành API cho phần mềm khác. Tuzygent không có các tính năng đó. Hệ thống dùng chung hoặc dịch vụ phục vụ người khác thì dùng `openai_compatible` với API key.
+**Điều khoản nhà cung cấp.** Engine CLI chỉ là driver cục bộ cho một người dùng. Đừng chia sẻ một đăng nhập thuê bao cho nhiều người, đừng xoay vòng nhiều tài khoản để vượt hạn mức, và đừng bọc đăng nhập thuê bao thành API cho phần mềm khác. Khi chính bạn sở hữu nhiều tài khoản subscription `codex` hoặc `claude` (ví dụ Work ↔ Personal), có thể chuyển đổi thủ công giữa các thư mục cô lập qua `agent-ctl accounts` hoặc trường `account = "<tên>"` trên `[engines.<tên>]` (xem [ACCOUNTS.md](ACCOUNTS.md)). Hệ thống dùng chung hoặc dịch vụ phục vụ người khác thì dùng `openai_compatible` với API key.
 
 ### 2.3. Sandbox
 
@@ -166,6 +166,7 @@ agent-ctl run \
 | `--workspace` | `.` | Thư mục gốc dự án đích |
 | `--engine` | `defaults.engine` (hoặc `engine` của persona) | Tên một `[engines.<tên>]` |
 | `--model` | `model` của persona hoặc cấu hình engine | Ghi đè model chạy cho phiên này (vd `gpt-6.2-sol`) |
+| `--account` | `account` của engine hoặc active trong `~/.tuzygent/accounts.toml` | Ghi đè tài khoản subscription `codex`/`claude` (hoặc `default`) |
 | `--sandbox` | `defaults.sandbox_driver` | Ghi đè driver |
 | `--persona-path` | — | Thư mục persona (có thể khai báo `engine`/`model` mặc định trong `profile.yaml`, `profile.json`, hoặc `- **Engine**:` / `- **Model**:` ở `IDENTITY.md`) |
 | `--timeout` | `defaults.timeout_seconds` | Giây |
@@ -177,6 +178,15 @@ Xem danh sách model hỗ trợ/khả dụng của các engine:
 agent-ctl models --workspace /path/to/project
 agent-ctl models --workspace /path/to/project --engine codex --json
 agent-ctl engines --workspace /path/to/project --models
+```
+
+Quản lý và chuyển đổi thủ công tài khoản subscription cho Codex và Claude Code (chi tiết tại [ACCOUNTS.md](ACCOUNTS.md)):
+
+```bash
+agent-ctl accounts add codex work --activate
+agent-ctl accounts login codex work
+agent-ctl accounts use codex work
+agent-ctl accounts list --probe
 ```
 
 Nhiều agent phối hợp:

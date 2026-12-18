@@ -125,11 +125,21 @@ pub fn command(
     args: &[String],
     env: &HashMap<String, String>,
 ) -> Command {
+    command_with_env_removes(input, binary, args, env, &[])
+}
+
+pub fn command_with_env_removes(
+    input: &EngineInput,
+    binary: &str,
+    args: &[String],
+    env: &HashMap<String, String>,
+    env_removes: &[&str],
+) -> Command {
     let mut cmd = if let Some(sandbox) = &input.command_sandbox {
         let mut cmd = Command::new(&sandbox.program);
         let mut prefix = sandbox.prefix_args.clone();
         for (key, value) in env {
-            if sandbox.env_whitelist.contains(key) {
+            if sandbox.env_whitelist.contains(key) && !env_removes.contains(&key.as_str()) {
                 let extra = if sandbox.program == "bwrap" {
                     vec!["--setenv".into(), key.clone(), value.clone()]
                 } else {
@@ -161,18 +171,24 @@ pub fn command(
             .map(String::as_str)
             .chain(["PATH", "LANG", "HOME"])
         {
+            if env_removes.contains(&key) {
+                continue;
+            }
             if let Ok(value) = std::env::var(key) {
                 cmd.env(key, value);
             }
         }
         for (key, value) in env {
-            if sandbox.env_whitelist.contains(key) {
+            if sandbox.env_whitelist.contains(key) && !env_removes.contains(&key.as_str()) {
                 cmd.env(key, value);
             }
         }
         cmd
     } else {
         let mut cmd = Command::new(binary);
+        for key in env_removes {
+            cmd.env_remove(key);
+        }
         cmd.args(args).envs(env);
         cmd
     };

@@ -15,6 +15,11 @@ tagged release.
 
 ### Added
 
+- Manual per-provider subscription account switching for **Codex (`codex`)** and **Claude Code (`claude`)** (explicit/manual switching only — no automatic account rotation or quota pooling; `antigravity` remains excluded because `agy` stores a single OS-keyring session; documented in `ACCOUNTS.md`):
+  - `AccountsRegistry` in `agent-engine` (`~/.tuzygent/accounts.toml`, overridable via `TUZYGENT_ACCOUNTS_FILE`) with isolated account directories (`CODEX_HOME` / `CLAUDE_CONFIG_DIR`), `SingleEngineConfig.account`, `configured_engine_with_account`, and automatic ambient API-key stripping (`prepare_account_env`) so subscription runs do not accidentally bill API keys.
+  - `SandboxConfig::for_engine_with_account` in `agent-runtime` mounting the selected account directory read-write into `/root/.codex` or `/root/.claude` and scoping sandbox env whitelists, plus `resolve_engine_for_run_with_account` and `ModelRouter::with_account_override`.
+  - `agent-ctl accounts` subcommands (`list`, `add`, `use`/`switch`, `login`, `logout`, `status`, `remove`) and `--account` on `agent-ctl run` and `agent-ctl engines --test`.
+  - Authenticated REST endpoints on `agent-server` (`GET /api/v1/accounts`, `POST /api/v1/accounts`, `POST /api/v1/accounts/switch`, `POST /api/v1/accounts/remove`) and Subscription Account Switcher UI in `agent-desktop` (`6. Engine & Sandbox`).
 - Core-first parity across `agent-core`, `agent-runtime`, `agent-server`, and `agent-cli`:
   - Re-exported `configured_engine`, `discover_models`, `EngineModelsReport`, `ModelInfo`, `PersonaEngineDefaults`, `HindsightClient`, `HindsightConfig`, `HindsightBanks`, `HindsightRecallItem`, `MemoryScope`, `TieredRecallResult`, `provider_for_engine_name`, `ModelRouter`, `EngineSelection`, `resolve_engine_and_model`, and `resolve_engine_for_run` in `agent_core::prelude` (with `WorkflowDefinition`, `WorkflowOrchestrator`, and `OrchestratedSynthesisConfig`).
   - Added per-run `HindsightConfig::with_project_id` / `from_env_for_run` and `AutonomousOodaLoop::with_project_id` / `.with_hindsight_config` so embedded multi-project callers can isolate Hindsight banks concurrently in one process without mutating process env vars.

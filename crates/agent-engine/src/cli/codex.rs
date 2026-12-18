@@ -13,6 +13,8 @@ pub struct CodexEngine {
     pub binary_path: String,
     pub model: Option<String>,
     pub env_vars: HashMap<String, String>,
+    pub account_name: Option<String>,
+    pub account_dir: Option<std::path::PathBuf>,
 }
 
 #[derive(Default)]
@@ -72,10 +74,17 @@ impl CodexEngine {
             binary_path,
             model,
             env_vars: HashMap::new(),
+            account_name: None,
+            account_dir: None,
         }
     }
     pub fn with_env(mut self, env: HashMap<String, String>) -> Self {
         self.env_vars = env;
+        self
+    }
+    pub fn with_account(mut self, name: String, dir: std::path::PathBuf) -> Self {
+        self.account_name = Some(name);
+        self.account_dir = Some(dir);
         self
     }
     pub async fn resume(
@@ -164,11 +173,18 @@ impl CodexEngine {
                 }
             }
         }
-        let output = crate::process::run_command(
+        let (effective_env, env_removes) = crate::accounts::prepare_account_env(
+            crate::accounts::AccountProvider::Codex,
+            self.account_dir.as_deref(),
+            &self.env_vars,
+            input.command_sandbox.is_some(),
+        );
+        let output = crate::process::run_command_with_env_removes(
             &input,
             &self.binary_path,
             &args,
-            &self.env_vars,
+            &effective_env,
+            &env_removes,
             Some(callback),
         )
         .await?;
@@ -220,5 +236,11 @@ impl ComputeEngine for CodexEngine {
     }
     fn engine_kind(&self) -> EngineKind {
         EngineKind::Codex
+    }
+    fn account_credential_dir(&self) -> Option<std::path::PathBuf> {
+        self.account_dir.clone()
+    }
+    fn account_name(&self) -> Option<&str> {
+        self.account_name.as_deref()
     }
 }
